@@ -101,7 +101,7 @@ Produção em `https://hcare.llypedev.com.br`, no projeto **Homecare** do Dokplo
 
 O `Dockerfile` já define `API_ADDR=0.0.0.0:3001`, `STATIC_DIR=/srv/web` e `COOKIE_SECURE=true`. A única variável obrigatória no Dokploy é `DATABASE_URL`, com o valor de **Internal Connection URL** do serviço `homecare-db`. As variáveis `WHATSAPP_*` são opcionais. As migrações rodam na inicialização.
 
-O código é enviado pela aba **Drop** do serviço, em um zip com `Dockerfile`, `.dockerignore`, `Cargo.toml`, `Cargo.lock`, `apps/api` e `apps/web`, sem `node_modules`, `dist`, `target` nem `.env`. O zip precisa usar `/` nos caminhos: gere com `tar.exe -a -c -f homecare.zip *` dentro da pasta, e não com `Compress-Archive`.
+O serviço `homecare-app` está ligado ao repositório `llypeDev/hcare` no GitHub, branch `main`, com implantação automática a cada push. O build usa o `Dockerfile` da raiz.
 
 Para criar o primeiro usuário em produção, abra **Open Terminal** no serviço `homecare-app` e rode:
 
