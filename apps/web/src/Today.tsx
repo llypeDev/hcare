@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useCanEdit } from './auth'
 import { ShiftForm, type EditableShift } from './ShiftForm'
 import { currentMonday, editableShift, type Booking } from './WeeklySchedule'
-import { Avatar, EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, type Appearance, type IconName } from './ui'
+import { EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, type Appearance } from './ui'
 
 type Shift = {
   id: number
@@ -15,11 +15,10 @@ type Shift = {
 type Situation = 'active' | 'upcoming' | 'done'
 type Filter = 'all' | Situation
 const situations: Record<Situation, [string, Appearance]> = {
-  active: ['Em andamento', 'success'], upcoming: ['A iniciar', 'warning'], done: ['Encerrado', 'discovery'],
+  active: ['Em andamento', 'success'], upcoming: ['A iniciar', 'information'], done: ['Encerrado', 'neutral'],
 }
-const filters: [Filter, string, IconName][] = [
-  ['all', 'Total de plantões', 'today'], ['active', 'Em andamento', 'clock'],
-  ['upcoming', 'A iniciar', 'soon'], ['done', 'Encerrados', 'success'],
+const filters: [Filter, string][] = [
+  ['all', 'Todos'], ['active', 'Em andamento'], ['upcoming', 'A iniciar'], ['done', 'Encerrados'],
 ]
 
 const timeZone = 'America/Sao_Paulo'
@@ -58,7 +57,8 @@ export function Today() {
   const [notice, setNotice] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
-  const [timeline, setTimeline] = useState(false)
+  const [timeline, setTimeline] = useState(true)
+  const [probe, setProbe] = useState<number | null>(null)
   const [date, setDate] = useState(() => new Date())
   const [opening, setOpening] = useState<number | null>(null)
   const [editError, setEditError] = useState(false)
@@ -113,9 +113,12 @@ export function Today() {
   }, [opening])
 
   const rows = shifts.map(shift => interval(shift, today, now))
-  const visible = rows.filter(({ shift, situation }) =>
-    (filter === 'all' || filter === situation) && matches(search, shift.professional, shift.location))
+  const results = rows.filter(({ shift }) => matches(search, shift.professional, shift.location))
+  const visible = results.filter(({ situation }) => filter === 'all' || filter === situation)
   const ready = status === 'ready'
+  const probeTime = probe === null ? '' : String(Math.floor(probe / 60)).padStart(2, '0') + ':' + String(probe % 60).padStart(2, '0')
+  const coverage = probe === null ? 0 : visible.filter(row => row.start <= probe && row.end > probe).length
+  const probeText = probeTime + ' · ' + coverage + (coverage === 1 ? ' plantão' : ' plantões')
   const reset = () => { setSearch(''); setFilter('all') }
   const create = () => { setNotice(''); setEditError(false); setEditor('new') }
   return <>
@@ -136,21 +139,18 @@ export function Today() {
     {editor && <ShiftForm initial={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)} onSaved={message => {
       setEditor(null); setNotice(message); reset(); refresh()
     }} />}
-    <div className="tiles" role="group" aria-label="Filtrar por situação">
-      {filters.map(([key, label, icon]) =>
-        <button key={key} className={'tile tile-' + key} aria-pressed={filter === key} onClick={() => setFilter(filter === key ? 'all' : key)}>
-          <span className="tile-icon"><Icon name={icon} size={23} /></span>
-          <span className="tile-value"><span>{label}</span>
-            <strong>{ready ? key === 'all' ? rows.length : rows.filter(r => r.situation === key).length : '–'}</strong>
-          </span>
-        </button>)}
-    </div>
     <section className="card" aria-label="Escala do dia">
-      <div className="card-header">
-        <h2>Escala do dia</h2>{ready && <span className="badge" aria-live="polite">{visible.length}</span>}
+      <div className="card-header day-controls">
+        <div className="status-tabs" role="group" aria-label="Filtrar por situação">
+          {filters.map(([key, label]) =>
+            <button key={key} aria-pressed={filter === key} onClick={() => setFilter(filter === key ? 'all' : key)}>
+              {label}
+              <span>{ready ? key === 'all' ? results.length : results.filter(r => r.situation === key).length : '–'}</span>
+            </button>)}
+        </div>
         <SearchField placeholder="Buscar profissional ou local" value={search} onChange={setSearch} />
         <div className="switcher" role="group" aria-label="Visualização">
-          <button aria-label="Lista" title="Lista" aria-pressed={!timeline} onClick={() => setTimeline(false)}><Icon name="list" size={21} /></button>
+          <button aria-label="Lista" title="Lista" aria-pressed={!timeline} onClick={() => { setProbe(null); setTimeline(false) }}><Icon name="list" size={21} /></button>
           <button aria-label="Linha do tempo" title="Linha do tempo" aria-pressed={timeline} onClick={() => setTimeline(true)}><Icon name="week" /></button>
         </div>
       </div>
@@ -165,19 +165,37 @@ export function Today() {
           </EmptyState>
         : !visible.length ? <NoResults clear={reset} />
         : <div className={'table-scroll day-table' + (timeline ? ' timeline' : '')}>
-          <table><thead><tr><th>Profissional</th><th>Local de atendimento</th><th>Horário</th>
-            {timeline && <th className="track-cell"><TimeScale /></th>}
+          <table><thead><tr><th>Profissional</th><th>Local</th><th>Horário</th>
+            {timeline && <th className="track-cell">
+              <div className="time-probe">
+                <TimeScale />
+                <input type="range" min="0" max="1439" value={probe ?? now} aria-label="Consultar plantões por horário"
+                  aria-valuetext={probe === null ? time : probeText}
+                  onChange={e => setProbe(e.target.valueAsNumber)}
+                  onFocus={() => setProbe(current => current ?? now)}
+                  onBlur={() => setProbe(null)}
+                  onPointerMove={e => {
+                    const rect = e.currentTarget.getBoundingClientRect()
+                    setProbe(Math.min(1439, Math.max(0, Math.floor((e.clientX - rect.left) / rect.width * 1440))))
+                  }}
+                  onPointerLeave={() => setProbe(null)}
+                  onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.blur() }} />
+                {probe !== null && <output style={{ left: 'clamp(55px, ' + probe / 14.4 + '%, 100% - 55px)' }}>
+                  {probeText}
+                </output>}
+              </div>
+            </th>}
             <th>Situação</th>{canEdit && <th><span className="visually-hidden">Editar</span></th>}</tr></thead>
             <tbody>{visible.map(({ shift: s, situation, start, end }) =>
               <tr key={s.id}>
-                <td><span className="person"><Avatar name={s.professional} />{s.professional}</span></td>
-                <td><span className="place"><Icon name="location" size={16} />{s.location}</span></td>
+                <td><span className="person">{s.professional}</span></td>
+                <td><span className="place">{s.location}</span></td>
                 <td><span className="period"><Moment value={s.starts_at} today={today} /><span>–</span><Moment value={s.ends_at} today={today} /></span></td>
                 {timeline && <td className="track-cell">
                   <TimeScale />
                   <div className="track" aria-hidden="true">
-                    <span className={situation} style={{ left: start / 14.4 + '%', width: (end - start) / 14.4 + '%' }} />
-                    <i title={time} style={{ left: now / 14.4 + '%' }} />
+                    <span className={situation} data-dim={probe !== null && (start > probe || end <= probe)} style={{ left: start / 14.4 + '%', width: (end - start) / 14.4 + '%' }} />
+                    <i className={probe === null ? 'current' : 'probe'} title={probeTime || time} style={{ left: (probe ?? now) / 14.4 + '%' }} />
                   </div>
                 </td>}
                 <td className="situation"><Lozenge appearance={situations[situation][1]}>{situations[situation][0]}</Lozenge></td>
