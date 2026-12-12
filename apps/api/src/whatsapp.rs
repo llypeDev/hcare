@@ -11,9 +11,30 @@ use sha2::Sha256;
 use sqlx::PgPool;
 use std::{collections::HashMap, env, time::Duration};
 
+pub mod check;
+pub mod notifications;
+
 type Error = (StatusCode, &'static str);
+fn valid_setting(name: &str, value: &str) -> bool {
+    if value.is_empty() || value.trim() != value || value.chars().any(char::is_control) {
+        return false;
+    }
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    match name {
+        "WHATSAPP_GRAPH_VERSION" => value.strip_prefix('v')
+            .and_then(|v| v.split_once('.'))
+            .is_some_and(|(major, minor)| digits(major) && digits(minor)),
+        "WHATSAPP_PHONE_NUMBER_ID" | "WHATSAPP_BUSINESS_ACCOUNT_ID" | "WHATSAPP_APP_ID" => digits(value),
+        "WHATSAPP_ALERT_TEMPLATE" | "WHATSAPP_TEMPLATE" => value.bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
+        "WHATSAPP_ALERT_PHONE" => value.starts_with('+') && phone(value).is_some(),
+        "WHATSAPP_ACCESS_TOKEN" => value.bytes().all(|c| c.is_ascii_graphic()),
+        _ => true,
+    }
+}
+
 fn setting(name: &str) -> Result<String, Error> {
-    env::var(name).ok().filter(|v| !v.trim().is_empty()).ok_or((
+    env::var(name).ok().filter(|v| valid_setting(name, v)).ok_or((
         StatusCode::SERVICE_UNAVAILABLE,
         "Integração do WhatsApp pendente. Configure a conta Meta e o webhook no servidor.",
     ))
@@ -85,22 +106,13 @@ async fn dispatch(
     access: &str,
     template: &str,
 ) -> Result<StatusCode, Error> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| {
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Falha ao preparar a conexão com a Meta.",
-            )
-        })?;
+    let client = client()?;
     let mut tx = pool.begin().await.map_err(db)?;
     let (raw, start, end): (Option<String>,String,String) = sqlx::query_as(
         "SELECT p.phone, to_char(s.starts_at AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI'),
          to_char(s.ends_at AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI')
          FROM shifts s JOIN professionals p ON p.id=s.professional_id
-         WHERE s.id=$1 AND s.version=$2 AND s.starts_at > clock_timestamp() FOR SHARE OF s,p")
+         WHERE s.id=$1 AND s.version=$2 AND s.coverage_by IS NULL AND s.starts_at > clock_timestamp() FOR SHARE OF s,p")
         .bind(id).bind(input.version).fetch_optional(&mut *tx).await.map_err(db)?
         .ok_or((StatusCode::CONFLICT,"O plantão mudou ou já começou. Atualize a escala."))?;
     let recipient = raw.as_deref().and_then(phone).ok_or((
@@ -129,54 +141,76 @@ async fn dispatch(
     ))?;
     tx.commit().await.map_err(db)?;
     let body = template_body(template, &recipient, &token, &start, &end);
-    let response = client
-        .post(url)
-        .bearer_auth(access)
-        .json(&body)
-        .send()
-        .await;
     let unknown = (
         StatusCode::BAD_GATEWAY,
         "A Meta ainda não confirmou o envio. A solicitação permanece pendente.",
     );
-    let response = match response {
-        Ok(response) => response,
-        // The connection was never established, so nothing was sent and a retry is safe.
-        Err(error) if error.is_connect() => {
+    let (message,wa_id) = match submit(&client,url,access,&body).await {
+        Submission::Accepted { message,wa_id } => (message,wa_id),
+        Submission::NotConnected => {
             mark_failed(pool, &token).await?;
             return Err((
                 StatusCode::BAD_GATEWAY,
                 "Não foi possível conectar à Meta. Nenhuma mensagem foi enviada. Tente novamente.",
             ));
         }
-        Err(_) => return Err(unknown),
+        Submission::Refused | Submission::Limited => {
+            mark_failed(pool, &token).await?;
+            return Err((
+                StatusCode::BAD_GATEWAY,
+                "A Meta recusou o envio. Confira o número, o template e a configuração da conta.",
+            ));
+        }
+        Submission::Unknown => return Err(unknown),
     };
-    if response.status().is_client_error() {
-        mark_failed(pool, &token).await?;
-        return Err((
-            StatusCode::BAD_GATEWAY,
-            "A Meta recusou o envio. Confira o número, o template e a configuração da conta.",
-        ));
-    }
-    if !response.status().is_success() {
-        return Err(unknown);
-    }
-    let result: Value = response.json().await.map_err(|_| unknown)?;
-    let message = result
-        .pointer("/messages/0/id")
-        .and_then(Value::as_str)
-        .ok_or(unknown)?;
     sqlx::query(
         "UPDATE shift_confirmations SET message_id=$2,wa_id=COALESCE($3,wa_id),
         state=CASE WHEN state='pending' THEN 'sent' ELSE state END WHERE token=$1",
     )
     .bind(token)
     .bind(message)
-    .bind(result.pointer("/contacts/0/wa_id").and_then(Value::as_str))
+    .bind(wa_id)
     .execute(pool)
     .await
     .map_err(db)?;
     Ok(StatusCode::ACCEPTED)
+}
+
+fn client() -> Result<reqwest::Client,Error> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
+        .build().map_err(|_| (StatusCode::SERVICE_UNAVAILABLE,"Falha ao preparar a conexão com a Meta."))
+}
+
+enum Submission {
+    Accepted { message:String, wa_id:Option<String> },
+    NotConnected,
+    Limited,
+    Refused,
+    Unknown,
+}
+
+async fn submit(client:&reqwest::Client, url:&str, access:&str, body:&Value) -> Submission {
+    let response = match client.post(url).bearer_auth(access).json(body).send().await {
+        Ok(response) => response,
+        Err(error) if error.is_connect() => return Submission::NotConnected,
+        Err(_) => return Submission::Unknown,
+    };
+    match response.status() {
+        StatusCode::TOO_MANY_REQUESTS => return Submission::Limited,
+        StatusCode::REQUEST_TIMEOUT => return Submission::Unknown,
+        status if status.is_client_error() => return Submission::Refused,
+        status if !status.is_success() => return Submission::Unknown,
+        _=>()
+    }
+    let Ok(result) = response.json::<Value>().await else { return Submission::Unknown };
+    let Some(message) = result.pointer("/messages/0/id").and_then(Value::as_str).filter(|v|!v.is_empty())
+        else { return Submission::Unknown };
+    Submission::Accepted {
+        message: message.to_owned(),
+        wa_id: result.pointer("/contacts/0/wa_id").and_then(Value::as_str).map(str::to_owned)
+    }
 }
 
 async fn mark_failed(pool: &PgPool, token: &str) -> Result<(), Error> {
@@ -270,6 +304,8 @@ async fn receive_signed(
             let Some(message) = status["id"].as_str() else {
                 continue;
             };
+            notifications::update_delivery(pool, message, status["biz_opaque_callback_data"].as_str(), state)
+                .await.map_err(db)?;
             sqlx::query(
                 "UPDATE shift_confirmations SET message_id=$1,wa_id=COALESCE(wa_id,$4),state=$3
                 WHERE (message_id=$1 OR (message_id IS NULL AND token=$2))

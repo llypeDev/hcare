@@ -1,9 +1,15 @@
 mod auth;
+mod alerts;
+mod geolocation;
 mod catalog;
+mod coverage;
+mod operations;
 mod create_shift;
 mod series;
+mod timekeeping;
 mod week;
 mod whatsapp;
+use operations::integration;
 
 use axum::{
     Json, Router,
@@ -20,6 +26,7 @@ use tower_http::services::{ServeDir, ServeFile};
 #[derive(Serialize, sqlx::FromRow)]
 struct Shift {
     id: i32,
+    needs_coverage: bool,
     location: String,
     professional: String,
     starts_at: String,
@@ -31,10 +38,11 @@ async fn today(State(pool): State<PgPool>) -> Result<Json<Vec<Shift>>, StatusCod
         r#"WITH bounds AS (
             SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS day
         )
-        SELECT s.id, l.name AS location, p.name AS professional,
+        SELECT s.id, q.id IS NOT NULL AS needs_coverage, l.name AS location, p.name AS professional,
                to_char(s.starts_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS starts_at,
                to_char(s.ends_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS ends_at
         FROM shifts s
+        LEFT JOIN coverage_queue q ON q.id = s.id
         JOIN professionals p ON p.id = s.professional_id
         JOIN locations l ON l.id = s.location_id
         CROSS JOIN bounds b
@@ -57,12 +65,15 @@ mod tests;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("check-whatsapp") {
+        return Ok(whatsapp::check::run(&args[1..]).await?);
+    }
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&env::var("DATABASE_URL")?)
         .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
-    let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("set-user") => return Ok(auth::set_user(&pool, &args[1..]).await?),
         Some("disable-user") => return Ok(auth::disable_user(&pool, &args[1..]).await?),
@@ -71,6 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let addr = env::var("API_ADDR").unwrap_or_else(|_| "127.0.0.1:3001".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
+    whatsapp::notifications::start(pool.clone());
     println!("API disponível em http://{}", listener.local_addr()?);
     axum::serve(listener, app(pool)).await?;
     Ok(())
@@ -80,23 +92,46 @@ fn app(pool: PgPool) -> Router {
     let session = || middleware::from_fn_with_state(pool.clone(), auth::require_session);
     // Any signed-in profile.
     let account = Router::new()
+        .route("/api/time", get(timekeeping::list))
+        .route("/api/time/{id}/punch", post(timekeeping::punch))
+        .route("/api/time/checks/{id}", post(geolocation::check))
         .route("/api/auth/me", get(auth::me))
         .route("/api/auth/password", post(auth::change_password))
         .route_layer(session());
     // Coordination only, including the listing.
-    let users = Router::new()
+    let coordination = Router::new()
+        .route("/api/billing", get(operations::billing::list).post(operations::billing::create))
+        .route("/api/billing/{id}/close", post(operations::billing::close))
+        .route("/api/billing/{id}/integration", get(integration::details))
+        .route("/api/billing/{id}/bank", post(integration::bank::link))
+        .route("/api/billing/{id}/invoice", put(integration::invoice::draft))
+        .route("/api/billing/{id}/invoice/issue", post(integration::invoice::issue))
+        .route("/api/billing/{id}/refresh", post(integration::refresh))
+        .route("/api/stock", get(operations::stock::list).post(operations::stock::create))
+        .route("/api/stock/{id}/movements", get(operations::stock::history).post(operations::stock::adjust))
+        .route("/api/time/alerts/whatsapp", get(whatsapp::notifications::status).put(whatsapp::notifications::configure))
         .route("/api/users", get(auth::list_users).post(auth::create_user))
         .route("/api/users/{id}", put(auth::update_user))
         .route_layer(middleware::from_fn(auth::editor_only))
         .route_layer(session());
-    // Any profile reads. Writes need the coordination profile.
+    // Administrative profiles read. Writes need the coordination profile.
     let protected = Router::new()
+        .route("/api/time/{id}/manual", post(timekeeping::manual))
+        .route("/api/time/alerts", get(alerts::list))
+        .route("/api/time/alerts/{id}/review", post(alerts::review))
+        .route("/api/time/periods/{id}/void", post(timekeeping::void_period))
+        .route("/api/payroll", get(timekeeping::payroll))
         .route(
             "/api/catalog/{kind}",
             get(catalog::list).post(catalog::create),
         )
         .route("/api/catalog/{kind}/{id}", put(catalog::update))
         .route("/api/shifts", post(create_shift::create))
+        .route("/api/coverage", get(coverage::list))
+        .route("/api/coverage/history", get(coverage::history))
+        .route("/api/coverage/{id}", put(coverage::manual))
+        .route("/api/coverage/{id}/candidates", get(coverage::candidates))
+        .route("/api/coverage/{id}/assign", post(coverage::assign))
         .route("/api/shifts/{id}/confirmation", post(whatsapp::send))
         .route("/api/shifts/{id}/copies", post(create_shift::duplicate))
         .route(
@@ -118,8 +153,9 @@ fn app(pool: PgPool) -> Router {
             "/webhooks/whatsapp",
             get(whatsapp::verify).post(whatsapp::receive),
         )
+        .route("/webhooks/asaas", post(integration::webhook))
         .merge(account)
-        .merge(users)
+        .merge(coordination)
         .merge(protected)
         .with_state(pool);
     // In production the API also serves the built panel, so one domain covers both.

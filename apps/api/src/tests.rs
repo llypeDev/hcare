@@ -1,4 +1,6 @@
 use super::*;
+mod attendance;
+mod operations;
 use axum::{
     extract::{Path, Query},
     response::Response,
@@ -199,6 +201,67 @@ fn session(response: &Response) -> String {
     cookie.split(';').next().unwrap().to_owned()
 }
 
+#[sqlx::test]
+async fn coverage_flow(pool: PgPool) {
+    auth::test_user(&pool, "coord", "coordenacao", "senha-de-teste-1").await;
+    auth::test_user(&pool, "dp", "dp", "senha-de-teste-2").await;
+    let coord = session(&sign_in(&pool, "coord", "senha-de-teste-1").await);
+    let dp = session(&sign_in(&pool, "dp", "senha-de-teste-2").await);
+    sqlx::raw_sql(
+        "INSERT INTO professionals(name,role) VALUES ('Ana','Cuidador'),('Beto','Cuidador'),('Caio',NULL);
+         INSERT INTO locations(name) VALUES ('Casa');
+         INSERT INTO shifts(professional_id, location_id, professional, location, starts_at, ends_at, weekly_series_id)
+         VALUES (1,1,'Ana','Casa','2099-01-04 19:00-03','2099-01-05 07:00-03',1),
+                (1,1,'Ana','Casa','2099-01-11 19:00-03','2099-01-12 07:00-03',1),
+                (2,1,'Beto','Casa','2099-01-05 07:00-03','2099-01-05 08:00-03',NULL),
+                (1,1,'Ana','Casa',now()-interval '2 hours',now()-interval '1 hour',NULL);
+         INSERT INTO shift_confirmations(shift_id,version,recipient,state)
+         VALUES (1,1,'test','declined'),(2,1,'test','sent'),(4,1,'test','declined');"
+    ).execute(&pool).await.unwrap();
+    let queue = || call(&pool, "GET", "/api/coverage", &dp, None);
+    let openings = body(queue().await).await;
+    assert_eq!(openings.as_array().unwrap().len(), 1);
+    assert_eq!(openings[0]["starts_at"], "04/01/2099 19:00");
+    assert!(openings[0]["requested_by"].is_null());
+    let candidates = || call(&pool, "GET", "/api/coverage/1/candidates?version=1", &coord, None);
+    let choices = body(candidates().await).await;
+    assert_eq!(choices.as_array().unwrap().len(), 2);
+    assert_eq!(choices[0]["name"], "Beto");
+    sqlx::query("INSERT INTO shifts(professional_id, location_id, professional, location, starts_at, ends_at)
+                 VALUES (3,1,'Caio','Casa','2099-01-05 01:00-03','2099-01-05 02:00-03')")
+        .execute(&pool).await.unwrap();
+    assert_eq!(body(candidates().await).await.as_array().unwrap().len(), 1);
+    let path = "/api/coverage/1/assign";
+    let payload = |id: i32| Some(json!({"version":1,"professional_id":id}));
+    let assign = |id| call(&pool, "POST", path, &coord, payload(id));
+    assert_eq!(call(&pool, "POST", path, &dp, payload(2)).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(assign(3).await.status(), StatusCode::CONFLICT);
+    assert_eq!(assign(1).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let (a, b) = tokio::join!(assign(2), assign(2));
+    let mut results = [a.status(), b.status()];
+    results.sort();
+    assert_eq!(results, [StatusCode::NO_CONTENT, StatusCode::PRECONDITION_FAILED]);
+    assert_eq!(body(queue().await).await, json!([]));
+    let rows: Vec<(i32,i32,i32)> = sqlx::query_as(
+        "SELECT professional_id,version,weekly_series_id FROM shifts WHERE weekly_series_id=1 ORDER BY id"
+    ).fetch_all(&pool).await.unwrap();
+    assert_eq!(rows, [(2,2,1), (1,1,1)]);
+    let manual = |version: i32, open: bool| call(&pool, "PUT", "/api/coverage/2", &coord,
+        Some(json!({"version":version,"open":open})));
+    assert_eq!(manual(1,true).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(manual(1,true).await.status(), StatusCode::PRECONDITION_FAILED);
+    assert_eq!(body(queue().await).await[0]["requested_by"], "coord");
+    assert_eq!(manual(2,false).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(body(queue().await).await, json!([]));
+    sqlx::query("DELETE FROM shifts WHERE id=1").execute(&pool).await.unwrap();
+    let history = body(call(&pool, "GET", "/api/coverage/history", &dp, None).await).await;
+    assert_eq!(history.as_array().unwrap().len(), 1);
+    assert_eq!(history[0]["professional"], "Ana");
+    assert_eq!(history[0]["replacement"], "Beto");
+    assert_eq!(history[0]["assigned_by"], "coord");
+    assert_eq!(history[0]["ends_at"], "05/01/2099 07:00");
+}
+
 /// Sessions guard the administrative API, and only coordination may write.
 #[sqlx::test]
 async fn login_and_profiles(pool: PgPool) {
@@ -233,6 +296,16 @@ async fn login_and_profiles(pool: PgPool) {
     assert_eq!(created.status(), StatusCode::CREATED);
 
     let dp = session(&sign_in(&pool, "dp", "senha-de-teste-2").await);
+    let channel = "/api/time/alerts/whatsapp";
+    for method in ["GET","PUT"] {
+        assert_eq!(call(&pool,method,channel,"",None).await.status(),StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&pool,method,channel,&dp,None).await.status(),StatusCode::FORBIDDEN);
+    }
+    let info=body(call(&pool,"GET",channel,&coord,None).await).await;
+    assert_eq!(info["enabled"],false);
+    assert_eq!(info["history"],json!([]));
+    assert!(info.get("access").is_none());
+    assert!(info.get("recipient").is_none());
     let me = call(&pool, "GET", "/api/auth/me", &dp, None).await;
     assert_eq!(body(me).await["role"], "dp");
     let listed = call(&pool, "GET", catalog, &dp, None).await;

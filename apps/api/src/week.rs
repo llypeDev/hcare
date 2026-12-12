@@ -21,6 +21,7 @@ pub struct Booking {
     id: Option<i32>,
     version: Option<i32>,
     confirmation_state: Option<String>,
+    manual_coverage: bool,
     weekly_series_id: Option<i32>,
     location_id: Option<i32>,
     location: Option<String>,
@@ -39,6 +40,7 @@ pub async fn list(
     }
     sqlx::query_as(
         r#"SELECT p.id AS professional_id, p.name AS professional, s.id, s.version, c.state AS confirmation_state, s.weekly_series_id, s.location_id, l.name AS location,
+              s.coverage_by IS NOT NULL AS manual_coverage,
               to_char(s.starts_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') AS starts_at,
               to_char(s.ends_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') AS ends_at
            FROM professionals p

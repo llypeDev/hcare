@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import {
-  Archive, ArrowRight, Calendar, CalendarCheck, ChatBubble, CheckCircle, Clock, Copy, EditPencil, Group, Hourglass, Eye, EyeClosed, Key, List, Lock, LogOut, Menu, NavArrowDown, Search, ShieldCheck, User, UserCircle, Xmark, InfoCircle, MapPin,
+  Archive, ArrowRight, Calendar, CalendarCheck, ChatBubble, CheckCircle, Clock, Copy, EditPencil, Group, Hourglass, Eye, EyeClosed, Key, List, Lock, LogOut, Menu, NavArrowDown, Search, ShieldCheck, User, UserCircle, Xmark, InfoCircle, MapPin, Wallet, Package,
   NavArrowLeft, NavArrowRight, Plus, Refresh, Repeat, Trash, ViewColumns3, WarningCircle, WarningTriangle,
 } from 'iconoir-react'
 
@@ -10,7 +10,7 @@ const icons = {
   calendar: Calendar, today: CalendarCheck, week: ViewColumns3, people: Group, location: MapPin, plus: Plus, refresh: Refresh,
   left: NavArrowLeft, right: NavArrowRight, success: CheckCircle, warning: WarningTriangle, danger: WarningCircle,
   info: InfoCircle, edit: EditPencil, copy: Copy, repeat: Repeat, trash: Trash, chat: ChatBubble, clock: Clock,
-  soon: Hourglass, inbox: Archive,
+  soon: Hourglass, inbox: Archive, billing: Wallet, stock: Package,
 }
 
 export type IconName = keyof typeof icons

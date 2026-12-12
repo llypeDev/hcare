@@ -1,7 +1,7 @@
 use super::*;
 use axum::{Router, routing::post};
 
-async fn webhook(pool: &PgPool, mut value: Value) {
+pub(super) async fn webhook(pool: &PgPool, mut value: Value) {
     value["metadata"] = json!({"phone_number_id":"business-test"});
     let body = json!({"entry":[{"changes":[{"value":value}]}]}).to_string();
     let mut sig = Hmac::<Sha256>::new_from_slice(b"test-secret").unwrap();
@@ -133,6 +133,12 @@ async fn local_confirmation_flow(pool: PgPool) {
         webhook(&pool, reply("5511000000000")).await;
         webhook(&pool, reply("5511000000000")).await;
         assert_eq!(state().await.unwrap(), expected);
+        let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM coverage_queue WHERE id=$1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(queued, i64::from(answer == "decline"));
         sqlx::query("UPDATE shifts SET version=2 WHERE id=$1")
             .bind(id)
             .execute(&pool)

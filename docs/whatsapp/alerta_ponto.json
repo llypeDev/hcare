@@ -1,0 +1,20 @@
+{
+  "name": "alerta_ponto",
+  "category": "UTILITY",
+  "language": "pt_BR",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Alerta de ponto do plantão {{1}}, com início previsto em {{2}} (São Paulo). {{3}}. Consulte Ponto → Alertas no Homecare.",
+      "example": {
+        "body_text": [
+          [
+            "42",
+            "14/12/2026 07:00",
+            "Entrada pendente"
+          ]
+        ]
+      }
+    }
+  ]
+}

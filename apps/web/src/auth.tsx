@@ -2,9 +2,9 @@ import { createContext, useContext, useEffect, useRef, useState, type FormEvent,
 import { Avatar, Brand, FormDialog, Icon, Loading, Message } from './ui'
 import './auth.css'
 
-export type Role = 'coordenacao' | 'dp'
+export type Role = 'coordenacao' | 'dp' | 'profissional'
 type User = { id: number, name: string, role: Role }
-export const roleLabels: Record<Role, string> = { coordenacao: 'Coordenação', dp: 'DP' }
+export const roleLabels: Record<Role, string> = { coordenacao: 'Coordenação', dp: 'DP', profissional: 'Profissional' }
 
 const Session = createContext<{ user: User, logout: () => Promise<boolean> } | null>(null)
 
@@ -12,7 +12,7 @@ export function useSession() {
   return useContext(Session)
 }
 
-/** Only the coordination profile changes data. The API enforces the same rule. */
+/** Only coordination edits administrative data. */
 export function useCanEdit() {
   return useContext(Session)?.user.role === 'coordenacao'
 }

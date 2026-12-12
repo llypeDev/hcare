@@ -6,6 +6,7 @@ import { confirmationBadges, confirmationLabels } from './WhatsAppConfirmation'
 import { Avatar, EmptyState, Icon, Loading, Lozenge, Message } from './ui'
 
 export type Booking = {
+  manual_coverage: boolean
   confirmation_state: EditableShift['confirmation_state']
   professional_id: number
   professional: string
@@ -42,7 +43,7 @@ export function editableShift(booking?: Booking): EditableShift | null {
   if (!booking) return null
   const { id, version, confirmation_state, weekly_series_id, professional_id, location_id, starts_at, ends_at } = booking
   if (id === null || version === null || location_id === null || !starts_at || !ends_at) return null
-  return { id, version, confirmation_state, weekly_series_id, professional_id, location_id, starts_at, ends_at }
+  return { id, version, confirmation_state, manual_coverage: booking.manual_coverage, weekly_series_id, professional_id, location_id, starts_at, ends_at }
 }
 
 type Segment = { shift: EditableShift, location: string, hours: string }
@@ -130,6 +131,7 @@ function WeekGrid({ start, query, revision, filtered, selected, setSelected, onE
           return <button type="button" className="week-shift" key={s.shift.id} onClick={() => onEdit(s.shift)} disabled={!canEdit}
             aria-label={`${canEdit ? 'Editar plantão' : 'Plantão'} de ${person.name}, ${s.location}, ${formatDay(dates[i], { dateStyle: 'short' })}, ${s.hours}`}>
             <strong>{s.hours}</strong><span>{s.location}</span>
+            {s.shift.manual_coverage && <Lozenge appearance="danger">Sem cobertura</Lozenge>}
             {badge && s.shift.confirmation_state && <Lozenge appearance={badge[1]} title={confirmationLabels[s.shift.confirmation_state]}>{badge[0]}</Lozenge>}
           </button>
         }) : canEdit ? <button type="button" className="add-shift"

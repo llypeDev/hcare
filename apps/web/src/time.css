@@ -1,0 +1,74 @@
+.alert-channel .actions { margin-left: auto; }
+.alert-channel-details { padding: 0 24px 20px; display: grid; gap: 12px; overflow-wrap: anywhere; }
+.alert-channel .subtle[aria-expanded=true] svg { transform: rotate(180deg); }
+.alert-delivery { margin-top: 8px; }
+@media (max-width: 600px) {
+  .alert-channel .actions { margin-left: 0; gap: 4px; }
+  .alert-channel button { font-size: 13px; padding-inline: 9px; }
+  .alert-channel-details { padding-inline: 16px; }
+}
+.geo-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.geo-check { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.geo-check p { margin-block: 10px; }
+.geo-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.geo-check .time-between { justify-content: start; gap: 8px; }
+.attendance-alert { padding: 20px 26px; border-top: 1px solid var(--line); display: grid; gap: 14px; grid-template-columns: 1.05fr 1.1fr .8fr; align-items: center; overflow-wrap: anywhere; }
+.attendance-alert p { margin-block: 4px; }
+.attendance-alert button { float: right; }
+.alert-filter { width: auto; }
+button.urgent-time { background: #fff0ee; color: #a52b35; border-color: #ffd0cd; }
+@media (max-width: 810px) {
+  .attendance-alert { padding: 16px; grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .attendance-alert button, .alert-filter { width: 100%; }
+  .time-tabs { flex-wrap: wrap; }
+  .time-tabs button { padding-inline: 8px; gap: 5px; }
+}
+@media (max-width: 380px) {
+  .time-tabs button svg { display: none; }
+}
+.time-tools .card-header { padding-bottom: 10px; }
+.time-tools input:is([type=date], [type=month]) { width: auto; max-width: 100%; }
+.time-tools p, .pay-person p { padding: 0 26px 18px; font-size: 13px; color: var(--muted); }
+.time-record, .pay-person { overflow-wrap: anywhere; }
+.time-record .card-header, .time-between, .pay-person summary { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+.time-record .card-header p { margin-top: 4px; }
+.time-record .card-footer .actions { justify-content: flex-end; }
+.markings, .pay-person { border-top: 1px solid var(--line); }
+.markings { padding: 18px 26px; }
+.markings.voided { background: #f6f7f7; color: var(--muted); }
+.markings dl, .pay-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.markings dl { padding: 14px 18px; background: var(--soft); border-radius: 12px; }
+.markings dt { font-size: 12px; color: var(--muted); }
+.markings dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.time-between button { min-height: 30px; font-size: 13px; padding: 4px 10px; }
+.pay-totals > div { border-radius: 16px; background: white; border: 1px solid var(--line); padding: 20px; }
+.pay-totals > div:first-child { color: white; background: var(--green) url('/hills.svg') bottom right / auto 85% no-repeat; }
+.pay-totals strong { display: block; font: 800 clamp(20px, 2.25vw, 32px)/1.6 var(--display); }
+.pay-person summary { cursor: pointer; padding: 17px 26px; list-style: none; }
+.pay-person summary::-webkit-details-marker { display: none; }
+.pay-person summary:hover, .pay-line { background: var(--soft); }
+.pay-person[open] summary > svg { transform: rotate(180deg); }
+.pay-person .person { flex: 1; }
+.pay-person small { display: block; }
+.pay-hours { text-align: right; min-width: 95px; }
+.pay-line { display: grid; grid-template-columns: minmax(200px, 2.6fr) repeat(3, 1fr) 1.1fr; gap: 12px; padding: 14px 26px; border-top: 1px solid var(--line); align-items: center; }
+.pay-line, .pay-hours { font-variant-numeric: tabular-nums; }
+@media (max-width: 810px) {
+  .pay-totals, .markings dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pay-line { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pay-line > :first-child, .pay-line > :last-child { grid-column: 1 / -1; }
+  .time-tools p, .pay-person p, .markings, .pay-person summary, .pay-line { padding-inline: 16px; }
+  .pay-totals > div { padding: 14px; font-size: 13px; }
+  .pay-person summary { gap: 6px; }
+  .pay-person summary .lozenge { order: 1; flex-basis: 100%; }
+  .pay-hours { min-width: 0; }
+  .time-tools input:is([type=date], [type=month]) { flex: 1; min-width: 144px; }
+  .time-tools .card-header { padding-bottom: 10px; }
+  .time-tools .card-header button { padding-inline: 10px; font-size: 13px; }
+  .time-record .card-footer button { flex: 1; padding-inline: 8px; }
+  .markings dd small { display: block; }
+}
+@media (max-width: 360px) {
+  .pay-person .avatar { display: none; }
+  .pay-line { font-size: 12px; }
+}

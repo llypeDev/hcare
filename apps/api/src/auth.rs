@@ -18,17 +18,18 @@ const COOKIE: &str = "homecare_session";
 const SESSION_HOURS: i32 = 12;
 const MAX_FAILURES: i32 = 5;
 const MIN_PASSWORD: usize = 10;
-/// Profile that may change data. Every other profile is read-only.
+/// Only coordination edits administrative data.
 const EDITOR: &str = "coordenacao";
+pub const WORKER: &str = "profissional";
 const ROLES: [&str; 2] = [EDITOR, "dp"];
 
 type Error = (StatusCode, &'static str);
 
 #[derive(Clone, Serialize, sqlx::FromRow)]
 pub struct CurrentUser {
-    id: i32,
+    pub(crate) id: i32,
     name: String,
-    role: String,
+    pub(crate) role: String,
 }
 
 fn db(error: sqlx::Error) -> Error {
@@ -111,7 +112,7 @@ pub async fn login(
     })
     .await
     .unwrap_or(false);
-    let Some((id, name, role, _, locked)) = row else {
+    let Some((id, name, role, hash, locked)) = row else {
         return Err(invalid);
     };
     if locked {
@@ -135,11 +136,12 @@ pub async fn login(
         return Err(invalid);
     }
     let mut tx = pool.begin().await.map_err(db)?;
-    sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1")
-        .bind(id)
-        .execute(&mut *tx)
+    sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL
+                 WHERE id = $1 AND active AND role=$2 AND password_hash=$3 RETURNING id")
+        .bind(id).bind(&role).bind(&hash)
+        .fetch_optional(&mut *tx)
         .await
-        .map_err(db)?;
+        .map_err(db)?.ok_or(invalid)?;
     sqlx::query("DELETE FROM sessions WHERE expires_at <= now()")
         .execute(&mut *tx)
         .await
@@ -223,13 +225,16 @@ const READ_ONLY: Error = (
     "Seu perfil permite apenas consulta.",
 );
 
-/// Schedule and catalogs: any profile reads, only coordination writes.
+/// Administrative routes exclude workers. DP can only read.
 pub async fn writes_need_editor(
     Extension(user): Extension<CurrentUser>,
     request: Request,
     next: Next,
 ) -> Response {
     let reads = request.method() == Method::GET || request.method() == Method::HEAD;
+    if user.role == WORKER {
+        return (StatusCode::FORBIDDEN, "Acesso restrito à equipe administrativa.").into_response();
+    }
     if !reads && user.role != EDITOR {
         return READ_ONLY.into_response();
     }
@@ -269,19 +274,35 @@ async fn hashed(password: String) -> Result<String, Error> {
         ))
 }
 
-fn check_profile<'a>(name: &'a str, role: &str) -> Result<&'a str, Error> {
+fn check_profile<'a>(name: &'a str, role: &str, professional: Option<i32>) -> Result<&'a str, Error> {
     let name = name.trim();
     if name.is_empty() {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Informe o nome."));
     }
-    if !ROLES.contains(&role) {
+    if role != WORKER && !ROLES.contains(&role) {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Selecione um perfil."));
+    }
+    if (role == WORKER) != professional.is_some() {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Confira o profissional vinculado ao perfil."));
     }
     Ok(name)
 }
 
+fn account_error(error: sqlx::Error) -> Error {
+    if let Some(e) = error.as_database_error() {
+        if e.is_unique_violation() {
+            return (StatusCode::CONFLICT, "Este profissional já tem um login ativo.");
+        }
+        if e.is_foreign_key_violation() {
+            return (StatusCode::UNPROCESSABLE_ENTITY, "Profissional não encontrado.");
+        }
+    }
+    db(error)
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Account {
+    professional_id: Option<i32>,
     id: i32,
     login: String,
     name: String,
@@ -291,7 +312,7 @@ pub struct Account {
 }
 
 const ACCOUNT: &str =
-    "id, login, name, role, active, COALESCE(locked_until > now(), false) AS locked";
+    "id, login, name, role, professional_id, active, COALESCE(locked_until > now(), false) AS locked";
 
 pub async fn list_users(State(pool): State<PgPool>) -> Result<Json<Vec<Account>>, Error> {
     sqlx::query_as(&format!(
@@ -305,6 +326,7 @@ pub async fn list_users(State(pool): State<PgPool>) -> Result<Json<Vec<Account>>
 
 #[derive(Deserialize)]
 pub struct NewAccount {
+    professional_id: Option<i32>,
     login: String,
     name: String,
     role: String,
@@ -323,20 +345,21 @@ pub async fn create_user(
             "No login, use apenas letras sem acento, números, ponto, hífen ou sublinhado.",
         ));
     }
-    let name = check_profile(&input.name, &input.role)?;
+    let name = check_profile(&input.name, &input.role, input.professional_id)?;
     check_password(&input.password)?;
     let hash = hashed(input.password).await?;
     let account = sqlx::query_as(&format!(
-        "INSERT INTO users (login, name, role, password_hash) VALUES ($1, $2, $3, $4)
+        "INSERT INTO users (login, name, role, password_hash, professional_id) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (login) DO NOTHING RETURNING {ACCOUNT}"
     ))
     .bind(login)
     .bind(name)
     .bind(&input.role)
     .bind(hash)
+    .bind(input.professional_id)
     .fetch_optional(&pool)
     .await
-    .map_err(db)?
+    .map_err(account_error)?
     .ok_or((
         StatusCode::CONFLICT,
         "Já existe um usuário com este login.",
@@ -346,6 +369,7 @@ pub async fn create_user(
 
 #[derive(Deserialize)]
 pub struct AccountChanges {
+    professional_id: Option<i32>,
     name: String,
     role: String,
     active: bool,
@@ -358,7 +382,7 @@ pub async fn update_user(
     Path(id): Path<i32>,
     Json(input): Json<AccountChanges>,
 ) -> Result<Json<Account>, Error> {
-    let name = check_profile(&input.name, &input.role)?;
+    let name = check_profile(&input.name, &input.role, input.professional_id)?;
     // Keeps at least one active coordination user: nobody can lock themselves out.
     if id == me.id && (input.role != me.role || !input.active) {
         return Err((
@@ -374,9 +398,22 @@ pub async fn update_user(
         None => None,
     };
     let mut tx = pool.begin().await.map_err(db)?;
+    let previous: (String, Option<i32>) = sqlx::query_as(
+        "SELECT role, professional_id FROM users WHERE id=$1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?
+    .ok_or((StatusCode::NOT_FOUND, "Usuário não encontrado."))?;
+    let changed_access = previous.0 != input.role || previous.1 != input.professional_id;
+    if previous.1.is_some() && previous.1 != input.professional_id && hash.is_none() {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY,
+            "Defina uma nova senha ao trocar o vínculo de um profissional."));
+    }
     // A new password also clears the lock left by wrong attempts.
     let account = sqlx::query_as(&format!(
-        "UPDATE users SET name = $2, role = $3, active = $4,
+        "UPDATE users SET name = $2, role = $3, active = $4, professional_id=$6,
             password_hash = COALESCE($5::text, password_hash),
             failed_logins = CASE WHEN $5::text IS NULL THEN failed_logins ELSE 0 END,
             locked_until = CASE WHEN $5::text IS NULL THEN locked_until END
@@ -387,11 +424,12 @@ pub async fn update_user(
     .bind(&input.role)
     .bind(input.active)
     .bind(&hash)
+    .bind(input.professional_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(db)?
+    .map_err(account_error)?
     .ok_or((StatusCode::NOT_FOUND, "Usuário não encontrado."))?;
-    if (hash.is_some() || !input.active) && id != me.id {
+    if (changed_access || hash.is_some() || !input.active) && id != me.id {
         sqlx::query("DELETE FROM sessions WHERE user_id = $1")
             .bind(id)
             .execute(&mut *tx)
@@ -483,7 +521,7 @@ pub async fn set_user(pool: &PgPool, args: &[String]) -> Result<(), String> {
     let id: i32 = sqlx::query_scalar(
         "INSERT INTO users (login, name, role, password_hash) VALUES ($1, $2, $3, $4)
          ON CONFLICT (login) DO UPDATE SET name = excluded.name, role = excluded.role,
-            password_hash = excluded.password_hash, active = true,
+            password_hash = excluded.password_hash, active = true, professional_id = NULL,
             failed_logins = 0, locked_until = NULL
          RETURNING id",
     )

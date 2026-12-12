@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useCanEdit } from './auth'
+import { AlertBanner } from './AttendanceAlerts'
 import { ShiftForm, type EditableShift } from './ShiftForm'
 import { currentMonday, editableShift, type Booking } from './WeeklySchedule'
 import { Avatar, EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, type Appearance, type IconName } from './ui'
 
 type Shift = {
   id: number
+  needs_coverage: boolean
   professional: string
   location: string
   starts_at: string
@@ -50,7 +52,7 @@ function Moment({ value, today }: { value: string, today: string }) {
   return <span className="time">{time}{date !== today && <small> {date}</small>}</span>
 }
 
-export function Today() {
+export function Today({ openCoverage, openAlerts }: { openCoverage: () => void, openAlerts: () => void }) {
   const [shifts, setShifts] = useState<Shift[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [revision, setRevision] = useState(0)
@@ -78,19 +80,24 @@ export function Today() {
 
   useEffect(() => {
     const controller = new AbortController()
+    let timer: number
     async function load() {
-      setStatus('loading')
       try {
         const response = await fetch('/api/shifts/today', { signal: controller.signal })
         if (!response.ok) throw new Error()
-        setShifts(await response.json())
+        const data = await response.json()
+        if (controller.signal.aborted) return
+        setShifts(data)
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(load, 20000)
       }
     }
+    setStatus('loading')
     void load()
-    return () => controller.abort()
+    return () => { controller.abort(); window.clearTimeout(timer) }
   }, [revision, today])
 
   // The daily response omits the version and IDs needed by the editor.
@@ -117,6 +124,7 @@ export function Today() {
   const visible = rows.filter(({ shift, situation }) =>
     (filter === 'all' || filter === situation) && matches(search, shift.professional, shift.location))
   const ready = status === 'ready'
+  const pending = rows.filter(r => r.shift.needs_coverage && r.situation !== 'done').length
   const probeTime = probe === null ? '' : String(Math.floor(probe / 60)).padStart(2, '0') + ':' + String(probe % 60).padStart(2, '0')
   const coverage = probe === null ? 0 : visible.filter(row => row.start <= probe && row.end > probe).length
   const probeText = probeTime + ' · ' + coverage + (coverage === 1 ? ' plantão' : ' plantões')
@@ -149,6 +157,12 @@ export function Today() {
           </span>
         </button>)}
     </div>
+    <AlertBanner key={revision} open={openAlerts} />
+    {ready && pending > 0 && <button className="coverage-alert" onClick={openCoverage}>
+      <Icon name="warning" />
+      <span>{pending === 1 ? '1 plantão de hoje precisa de cobertura' : pending + ' plantões de hoje precisam de cobertura'}</span>
+      <strong>Ver coberturas <Icon name="arrow" size={17} /></strong>
+    </button>}
     <section className="card" aria-label="Escala do dia">
       <div className="card-header">
         <h2>Escala do dia</h2>{ready && <span className="badge" aria-live="polite">{visible.length}</span>}
@@ -202,7 +216,9 @@ export function Today() {
                     <i className={probe === null ? 'current' : 'probe'} title={probeTime || time} style={{ left: (probe ?? now) / 14.4 + '%' }} />
                   </div>
                 </td>}
-                <td className="situation"><Lozenge appearance={situations[situation][1]}>{situations[situation][0]}</Lozenge></td>
+                <td className="situation">{s.needs_coverage && situation !== 'done'
+                  ? <Lozenge appearance="danger">Sem cobertura</Lozenge>
+                  : <Lozenge appearance={situations[situation][1]}>{situations[situation][0]}</Lozenge>}</td>
                 {canEdit && <td className="cell-action"><button className="subtle square" disabled={opening !== null}
                   aria-label={'Editar plantão de ' + s.professional + ', ' + s.starts_at} title="Editar plantão"
                   onClick={() => { setNotice(''); setEditError(false); setOpening(s.id) }}>

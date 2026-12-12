@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { roleLabels, useSession, type Role } from './auth'
+import { loadCatalog, type Entry } from './catalog'
 import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches } from './ui'
 
-type Account = { id: number, login: string, name: string, role: Role, active: boolean, locked: boolean }
+type Account = { id: number, login: string, name: string, role: Role, active: boolean, locked: boolean, professional_id: number | null }
 
 /** User management, shown only to the coordination profile. The API enforces the same rule. */
 export function UsersPage() {
@@ -17,14 +18,26 @@ export function UsersPage() {
   const [editing, setEditing] = useState<Account | null>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [role, setRole] = useState<Role>('dp')
+  const [people, setPeople] = useState<Entry[] | null>(null)
   const visible = accounts.filter(account => matches(search, account.name, account.login, roleLabels[account.role]))
 
   function showForm(account: Account | null) {
+    setRole(account?.role ?? 'dp')
     setEditing(account)
     setError('')
     setNotice('')
     setOpen(true)
   }
+
+  useEffect(() => {
+    if (!open || role !== 'profissional') return
+    const controller = new AbortController()
+    setPeople(null)
+    loadCatalog('professionals', controller.signal).then(setPeople)
+      .catch(() => { if (!controller.signal.aborted) setError('Não foi possível carregar os profissionais. Reabra o formulário.') })
+    return () => controller.abort()
+  }, [open, role])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -51,9 +64,10 @@ export function UsersPage() {
     try {
       const response = await fetch('/api/users' + (editing ? '/' + editing.id : ''), {
         method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editing
-          ? { name: text('name'), role: text('role'), active: fields.has('active'), password: password || null }
-          : { login: text('login'), name: text('name'), role: text('role'), password }),
+        body: JSON.stringify({
+          name: text('name'), role, professional_id: role === 'profissional' ? Number(text('professional_id')) : null,
+          ...(editing ? { active: fields.has('active'), password: password || null } : { login: text('login'), password }),
+        }),
       })
       if (!response.ok) {
         setError([404, 409, 422].includes(response.status) ? await response.text() : 'Não foi possível salvar o usuário. Tente novamente.')
@@ -86,15 +100,21 @@ export function UsersPage() {
           <small>Letras sem acento, números, ponto, hífen ou sublinhado.</small></label>}
         <label><span>Nome <b className="required" aria-hidden="true">*</b></span>
           <input name="name" required defaultValue={editing?.name} disabled={saving} /></label>
-        <label>Perfil<select name="role" defaultValue={editing?.role ?? 'coordenacao'} disabled={saving || own}>
+        <label>Perfil<select name="role" value={role} onChange={e => setRole(e.target.value as Role)} disabled={saving || own}>
           <option value="coordenacao">Coordenação: consulta e altera</option>
           <option value="dp">DP: somente consulta</option>
+          <option value="profissional">Profissional: meu ponto</option>
         </select></label>
-        {/* A disabled select is left out of the form data, so the own profile travels in a hidden field. */}
-        {own && editing && <input type="hidden" name="role" value={editing.role} />}
+        {role === 'profissional' && <label>Profissional vinculado
+          <select key={people ? 'ready' : 'loading'} required name="professional_id" defaultValue={editing?.professional_id ?? ''} disabled={saving}>
+            <option value="" disabled>{!people ? 'Carregando…' : people.length ? 'Selecionar profissional' : 'Cadastre um profissional primeiro'}</option>
+            {people?.map(p => <option value={p.id} key={p.id}>{p.name} · #{p.id}</option>)}
+          </select>
+          <small>Este login terá acesso apenas aos plantões e ao ponto do profissional escolhido.</small>
+        </label>}
         <label><span>{editing ? 'Nova senha' : 'Senha'} {!editing && <b className="required" aria-hidden="true">*</b>}</span>
           <input name="password" type="password" autoComplete="new-password" required={!editing} minLength={10} disabled={saving} />
-          <small>{editing ? 'Deixe em branco para manter a senha atual. ' : ''}Pelo menos 10 caracteres.</small></label>
+          <small>{editing?.professional_id ? 'Ao trocar ou remover o vínculo, defina uma nova senha. ' : editing ? 'Deixe em branco para manter a senha atual. ' : ''}Pelo menos 10 caracteres.</small></label>
         {editing && (own
           ? <><input type="hidden" name="active" value="on" /><small>Você não pode desativar o seu próprio usuário nem mudar o seu perfil.</small></>
           : <label className="recipient-permission"><input type="checkbox" name="active" defaultChecked={editing.active} disabled={saving} />

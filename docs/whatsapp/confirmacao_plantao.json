@@ -1,0 +1,32 @@
+{
+  "name": "confirmacao_plantao",
+  "category": "UTILITY",
+  "language": "pt_BR",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Seu plantão está previsto de {{1}} até {{2}} (horário de São Paulo). Você pode assumir esse plantão?",
+      "example": {
+        "body_text": [
+          [
+            "14/12/2026 19:00",
+            "15/12/2026 07:00"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Confirmar"
+        },
+        {
+          "type": "QUICK_REPLY",
+          "text": "Recusar"
+        }
+      ]
+    }
+  ]
+}

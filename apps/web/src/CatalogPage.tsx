@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { loadCatalog, type CatalogKind, type Entry } from './catalog'
 import { useCanEdit } from './auth'
+import { LocationSettings } from './Geolocation'
 import { Avatar, EmptyState, FormDialog, Icon, Loading, Message, NoResults, SearchField, matches } from './ui'
 
 export function CatalogPage({ kind }: { kind: CatalogKind }) {
@@ -51,8 +52,13 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
         method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: value('name'), ...(isProfessional
           ? { phone: value('phone'), role: value('role') }
-          : { address: value('address') }) }),
+          : {
+            address: value('address'), late_minutes: Number(value('late_minutes')), absence_minutes: Number(value('absence_minutes')),
+            ...(fields.has('geo') ? { latitude: Number(value('latitude')), longitude: Number(value('longitude')), radius_m: Number(value('radius_m')) }
+              : { clear_geofence: true }),
+          }) }),
       })
+      if (response.status === 422) { setError(await response.text()); return }
       if (!response.ok) throw new Error()
       const entry: Entry = await response.json()
       setNotice('Cadastro de ' + entry.name + (editing ? ' atualizado.' : ' salvo.'))
@@ -83,6 +89,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
             <small>Usado para pedir a confirmação do plantão pelo WhatsApp.</small></label>
           <label>Função<input name="role" placeholder="Ex.: Técnico de enfermagem" defaultValue={editing?.role} disabled={saving} /></label>
         </> : <label>Endereço<input name="address" defaultValue={editing?.address} disabled={saving} /></label>}
+        {!isProfessional && <LocationSettings entry={editing} saving={saving} />}
         {error && <Message appearance="danger" role="alert">{error}</Message>}
         <div className="actions dialog-footer">
           <button type="button" className="subtle" disabled={saving} onClick={() => setOpen(false)}>Cancelar</button>
@@ -106,7 +113,10 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
         : <div className="table-scroll directory"><table><thead><tr><th>Nome</th>{isProfessional ? <><th>Telefone</th><th>Função</th></> : <th>Endereço</th>}<th>Código</th>{canEdit && <th><span className="visually-hidden">Ações</span></th>}</tr></thead>
           <tbody>{visible.map(entry => <tr key={entry.id}>
             <td><span className="person">{isProfessional ? <Avatar name={entry.name} /> : <span className="avatar avatar-square" aria-hidden="true"><Icon name="location" /></span>}{entry.name}</span></td>
-            {isProfessional ? <><td>{entry.phone || <span className="blank">—</span>}</td><td>{entry.role || <span className="blank">—</span>}</td></> : <td>{entry.address || <span className="blank">—</span>}</td>}
+            {isProfessional ? <><td>{entry.phone || <span className="blank">—</span>}</td><td>{entry.role || <span className="blank">—</span>}</td></> : <td>
+              {entry.address || <span className="blank">—</span>}<br />
+              <small>Alertas em {entry.late_minutes} e {entry.absence_minutes} min{entry.radius_m && ' · Raio de ' + entry.radius_m + ' m'}</small>
+            </td>}
             <td><code>#{entry.id}</code></td>
             {canEdit && <td className="cell-action"><button className="subtle edit" disabled={saving} aria-label={`Editar ${entry.name}, código ${entry.id}`}
               onClick={() => showForm(entry)}><Icon name="edit" /><span>Editar</span></button></td>}

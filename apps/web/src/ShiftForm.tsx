@@ -14,6 +14,7 @@ type Props = {
 }
 
 export type EditableShift = {
+  manual_coverage: boolean
   confirmation_state: keyof typeof confirmationLabels | null
   weekly_series_id: number | null
   id: number, version: number, professional_id: number, location_id: number,
@@ -59,6 +60,8 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmCoverage, setConfirmCoverage] = useState(false)
+  const coverageTrigger = useRef<HTMLButtonElement>(null)
   const [requesting, setRequesting] = useState(false)
   const whatsappTrigger = useRef<HTMLButtonElement>(null)
   const [removals, setRemovals] = useState<RemovalItem[] | null>(null)
@@ -89,13 +92,33 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
   }, [])
 
   function returnToEdit() {
-    const trigger = requesting ? whatsappTrigger : copying ? copyTrigger : deleteTrigger
+    const trigger = confirmCoverage ? coverageTrigger : requesting ? whatsappTrigger : copying ? copyTrigger : deleteTrigger
+    setConfirmCoverage(false)
     setRequesting(false)
     setCopyMode(null)
     setConfirmDelete(false)
     setRemovals(null)
     setError('')
     requestAnimationFrame(() => trigger.current?.focus())
+  }
+
+  async function toggleCoverage() {
+    if (!initial || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const response = await fetch('/api/coverage/' + initial.id, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: initial.version, open: !initial.manual_coverage }),
+      })
+      if (!response.ok) {
+        setError(response.status === 412 ? await response.text() : 'Não foi possível alterar a cobertura.')
+        return
+      }
+      onSaved(initial.manual_coverage ? 'Pedido de cobertura cancelado.' : 'Pedido registrado. Escolha o substituto em Coberturas.')
+    } catch {
+      setError('Falha de conexão. Confira a escala antes de tentar novamente.')
+    } finally { setSaving(false) }
   }
 
   async function remove(reviewOnly = false) {
@@ -175,8 +198,23 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
   const assigned = catalogs?.professionals.find(p => p.id === initial?.professional_id)
   const answer = initial?.confirmation_state && initial.confirmation_state !== 'failed' ? initial.confirmation_state : null
   const notStarted = Boolean(initial && initial.starts_at > localNow())
-  return <dialog ref={dialog} aria-labelledby={requesting ? 'whatsapp-title' : copying ? 'copy-title' : confirmDelete ? 'delete-title' : 'shift-title'}
-    onCancel={event => { event.preventDefault(); if (!saving) { if (confirmDelete || copying || requesting) returnToEdit(); else onClose() } }}>
+  const coverageAction = initial?.manual_coverage ? 'Cancelar pedido de cobertura' : 'Solicitar cobertura'
+  const canCover = initial && initial.ends_at > localNow() && answer !== 'declined'
+  return <dialog ref={dialog} aria-labelledby={confirmCoverage ? 'coverage-title' : requesting ? 'whatsapp-title' : copying ? 'copy-title' : confirmDelete ? 'delete-title' : 'shift-title'}
+    onCancel={event => { event.preventDefault(); if (!saving) { if (confirmDelete || copying || requesting || confirmCoverage) returnToEdit(); else onClose() } }}>
+    {confirmCoverage && initial && <section>
+      <h2 id="coverage-title">{coverageAction}?</h2>
+      <div className="summary-box"><strong>{assigned?.name} · {catalogs?.locations.find(l => l.id === initial.location_id)?.name}</strong>
+        <span>{displayTime(initial.starts_at)} até {displayTime(initial.ends_at)}</span></div>
+      <p>{initial.manual_coverage
+        ? 'O plantão sairá da fila e continuará com o profissional original. O cancelamento não confirma a presença.'
+        : 'Este plantão entrará na fila de Coberturas. O nome atual fica na escala até a substituição. Qualquer confirmação anterior perde a validade.'}</p>
+      <small>A ação vale só para a ocorrência salva. Alterações no formulário serão descartadas. Nenhuma mensagem será enviada.</small>
+      {error && <Message appearance="danger" role="alert">{error}</Message>}
+      <div className="actions dialog-footer"><button disabled={saving} onClick={returnToEdit}>Voltar</button>
+        <button className="primary" disabled={saving} onClick={toggleCoverage}>{saving ? 'Salvando…' : coverageAction}</button>
+      </div>
+    </section>}
     {requesting && initial && assigned && <WhatsAppConfirmation shift={initial} name={assigned.name} phone={assigned.phone}
       period={displayTime(initial.starts_at) + ' até ' + displayTime(initial.ends_at)} saving={saving} setSaving={setSaving} onBack={returnToEdit} onSaved={onSaved} />}
     {copyMode && initial && <DuplicateShift weekly={copyMode === 'weekly'} shift={initial} saving={saving} setSaving={setSaving} onBack={returnToEdit} onSaved={onSaved}
@@ -200,7 +238,7 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
         <button className="danger" disabled={saving || (future && !removals)} onClick={() => remove()}>{saving && (!future || removals) ? 'Excluindo…' : 'Confirmar exclusão'}</button>
       </div>
     </section>}
-    <form hidden={confirmDelete || copying || requesting} onSubmit={submit} onChange={resetWarnings}>
+    <form hidden={confirmCoverage || confirmDelete || copying || requesting} onSubmit={submit} onChange={resetWarnings}>
       <div className="dialog-title">
         <h2 id="shift-title">{initial ? 'Editar plantão' : 'Novo plantão'}</h2>
         <button type="button" className="subtle square" aria-label="Fechar" disabled={saving} onClick={onClose}><Icon name="close" size={23} /></button>
@@ -242,6 +280,9 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
             onClick={() => setDuration(h)}>{h}h</button>)}
         </div>
         <small>Horários de São Paulo. {(!startTime || !startDate) && 'Informe o início para usar os atalhos de duração.'}</small>
+        {(initial?.manual_coverage || answer === 'declined') && initial && initial.ends_at > localNow() &&
+          <Message appearance="warning" role="status">Registre a troca em Coberturas para manter o histórico de substituições. {answer === 'declined'
+            ? 'Salvar aqui invalida a recusa e retira o plantão da fila.' : 'Trocar o profissional aqui encerra o pedido manual.'}</Message>}
         {answer && <Message appearance="information" role="status">WhatsApp: {confirmationLabels[answer].toLowerCase()}. Salvar alterações gera uma nova versão do plantão, que precisará de outra solicitação.</Message>}
       </fieldset>
       {error && <Message appearance="danger" role="alert">{error}</Message>}
@@ -255,7 +296,9 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
       </Message>}
       {initial && <div className="shift-tools" role="group" aria-label="Outras ações do plantão">
         <span className="shift-tools-title">Outras ações</span>
-        {!answer && notStarted &&
+        {canCover && !future && <button ref={coverageTrigger} type="button" className="subtle" disabled={saving || !assigned}
+          onClick={() => { setError(''); setConfirmCoverage(true) }}><Icon name="repeat" />{coverageAction}</button>}
+        {!answer && notStarted && !initial.manual_coverage &&
           <button type="button" className="subtle" ref={whatsappTrigger} disabled={saving || !assigned}
             onClick={() => setRequesting(true)}><Icon name="chat" />Solicitar confirmação pelo WhatsApp</button>}
         <button type="button" className="subtle" disabled={saving || !catalogs}

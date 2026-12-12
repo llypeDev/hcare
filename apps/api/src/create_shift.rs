@@ -40,6 +40,9 @@ pub async fn remove(
         .execute(&pool)
         .await
         .map_err(|error| {
+            if let Some(reason) = crate::timekeeping::protected_plan(&error) {
+                return reason;
+            }
             eprintln!("Falha ao excluir plantão: {error}");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -84,6 +87,9 @@ async fn overlapping(
 }
 
 fn database_error(error: sqlx::Error) -> Response {
+    if let Some(reason) = crate::timekeeping::protected_plan(&error) {
+        return reason.into_response();
+    }
     eprintln!("Falha ao cadastrar plantão: {error}");
     (
         StatusCode::SERVICE_UNAVAILABLE,
@@ -172,6 +178,7 @@ async fn save(
 
     let query = if edit_id.is_some() {
         "UPDATE shifts s SET professional_id=p.id, location_id=l.id,
+                coverage_by=CASE WHEN s.professional_id=p.id THEN s.coverage_by END,
                 professional=p.name, location=l.name, version=s.version+1,
                 starts_at=$3::timestamp AT TIME ZONE 'America/Sao_Paulo',
                 ends_at=$4::timestamp AT TIME ZONE 'America/Sao_Paulo'

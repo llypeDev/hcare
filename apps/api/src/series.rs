@@ -115,6 +115,9 @@ pub async fn remove(
 }
 
 fn db(error: sqlx::Error) -> Error {
+    if let Some(reason) = crate::timekeeping::protected_plan(&error) {
+        return reason;
+    }
     eprintln!("Falha na edição da série: {error}");
     (
         StatusCode::SERVICE_UNAVAILABLE,
@@ -173,6 +176,7 @@ pub async fn update(
     // Apply the proposed state inside this transaction so conflict checks see all moved shifts together.
     let updated = sqlx::query(
         "UPDATE shifts s SET professional_id=p.id, professional=p.name, location_id=l.id, location=l.name,
+           coverage_by=CASE WHEN s.professional_id=p.id THEN s.coverage_by END,
            starts_at=(((s.starts_at AT TIME ZONE 'America/Sao_Paulo')::date + $4::int) + $5::time) AT TIME ZONE 'America/Sao_Paulo',
            ends_at=(((s.starts_at AT TIME ZONE 'America/Sao_Paulo')::date + $6::int) + $7::time) AT TIME ZONE 'America/Sao_Paulo',
            version=s.version+1 FROM professionals p CROSS JOIN locations l
