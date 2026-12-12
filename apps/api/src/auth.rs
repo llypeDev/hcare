@@ -1,0 +1,538 @@
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
+};
+use axum::{
+    Extension, Json,
+    extract::{Path, Request, State},
+    http::{HeaderMap, Method, StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use std::{env, io::BufRead, sync::OnceLock};
+
+const COOKIE: &str = "homecare_session";
+const SESSION_HOURS: i32 = 12;
+const MAX_FAILURES: i32 = 5;
+const MIN_PASSWORD: usize = 10;
+/// Profile that may change data. Every other profile is read-only.
+const EDITOR: &str = "coordenacao";
+const ROLES: [&str; 2] = [EDITOR, "dp"];
+
+type Error = (StatusCode, &'static str);
+
+#[derive(Clone, Serialize, sqlx::FromRow)]
+pub struct CurrentUser {
+    id: i32,
+    name: String,
+    role: String,
+}
+
+fn db(error: sqlx::Error) -> Error {
+    eprintln!("Falha na autenticação: {error}");
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Não foi possível verificar o acesso. Tente novamente.",
+    )
+}
+
+fn hash_password(password: &str) -> Result<String, argon2::password_hash::Error> {
+    let salt = SaltString::generate(&mut OsRng);
+    Ok(Argon2::default()
+        .hash_password(password.as_bytes(), &salt)?
+        .to_string())
+}
+
+fn verify_password(password: &str, hash: &str) -> bool {
+    PasswordHash::new(hash).is_ok_and(|parsed| {
+        Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok()
+    })
+}
+
+/// Unknown logins are verified against this hash so they take as long as known ones.
+fn dummy_hash() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| hash_password("login desconhecido").unwrap_or_default())
+}
+
+fn token_hash(token: &str) -> String {
+    hex::encode(Sha256::digest(token.as_bytes()))
+}
+
+fn session_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, _)| *name == COOKIE)
+        .map(|(_, value)| value)
+}
+
+fn cookie(value: &str, max_age: i32) -> String {
+    // Set COOKIE_SECURE=true wherever the panel is served over HTTPS.
+    let secure = if env::var("COOKIE_SECURE").is_ok_and(|v| v == "true") {
+        "; Secure"
+    } else {
+        ""
+    };
+    format!("{COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}")
+}
+
+#[derive(Deserialize)]
+pub struct Credentials {
+    login: String,
+    password: String,
+}
+
+pub async fn login(
+    State(pool): State<PgPool>,
+    Json(input): Json<Credentials>,
+) -> Result<Response, Error> {
+    let invalid = (StatusCode::UNAUTHORIZED, "Usuário ou senha inválidos.");
+    let row: Option<(i32, String, String, String, bool)> = sqlx::query_as(
+        "SELECT id, name, role, password_hash, COALESCE(locked_until > now(), false)
+         FROM users WHERE login = $1 AND active",
+    )
+    .bind(input.login.trim().to_lowercase())
+    .fetch_optional(&pool)
+    .await
+    .map_err(db)?;
+    let hash = row.as_ref().map(|user| user.3.clone());
+    let password = input.password;
+    let matches = tokio::task::spawn_blocking(move || {
+        verify_password(&password, hash.as_deref().unwrap_or_else(|| dummy_hash()))
+    })
+    .await
+    .unwrap_or(false);
+    let Some((id, name, role, _, locked)) = row else {
+        return Err(invalid);
+    };
+    if locked {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "Muitas tentativas. Aguarde 15 minutos e tente novamente.",
+        ));
+    }
+    if !matches {
+        sqlx::query(
+            "UPDATE users SET failed_logins = failed_logins + 1,
+                locked_until = CASE WHEN failed_logins + 1 >= $2
+                    THEN now() + interval '15 minutes' ELSE locked_until END
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(MAX_FAILURES)
+        .execute(&pool)
+        .await
+        .map_err(db)?;
+        return Err(invalid);
+    }
+    let mut tx = pool.begin().await.map_err(db)?;
+    sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    sqlx::query("DELETE FROM sessions WHERE expires_at <= now()")
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    let token: String = sqlx::query_scalar(
+        "SELECT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)?;
+    sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, expires_at)
+         VALUES ($1, $2, now() + make_interval(hours => $3))",
+    )
+    .bind(token_hash(&token))
+    .bind(id)
+    .bind(SESSION_HOURS)
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    Ok((
+        [(header::SET_COOKIE, cookie(&token, SESSION_HOURS * 3600))],
+        Json(CurrentUser { id, name, role }),
+    )
+        .into_response())
+}
+
+pub async fn logout(State(pool): State<PgPool>, headers: HeaderMap) -> Result<Response, Error> {
+    if let Some(token) = session_token(&headers) {
+        sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
+            .bind(token_hash(token))
+            .execute(&pool)
+            .await
+            .map_err(db)?;
+    }
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, cookie("", 0))],
+    )
+        .into_response())
+}
+
+pub async fn me(Extension(user): Extension<CurrentUser>) -> Json<CurrentUser> {
+    Json(user)
+}
+
+/// Guards the administrative API: a valid session is required. The profile rules
+/// are applied by `writes_need_editor` and `editor_only`.
+pub async fn require_session(
+    State(pool): State<PgPool>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let expired = (
+        StatusCode::UNAUTHORIZED,
+        "Sessão encerrada. Entre novamente.",
+    );
+    let Some(token) = session_token(request.headers()) else {
+        return expired.into_response();
+    };
+    let user = sqlx::query_as::<_, CurrentUser>(
+        "SELECT u.id, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active",
+    )
+    .bind(token_hash(token))
+    .fetch_optional(&pool)
+    .await;
+    match user {
+        Err(error) => db(error).into_response(),
+        Ok(None) => expired.into_response(),
+        Ok(Some(user)) => {
+            request.extensions_mut().insert(user);
+            next.run(request).await
+        }
+    }
+}
+
+const READ_ONLY: Error = (
+    StatusCode::FORBIDDEN,
+    "Seu perfil permite apenas consulta.",
+);
+
+/// Schedule and catalogs: any profile reads, only coordination writes.
+pub async fn writes_need_editor(
+    Extension(user): Extension<CurrentUser>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let reads = request.method() == Method::GET || request.method() == Method::HEAD;
+    if !reads && user.role != EDITOR {
+        return READ_ONLY.into_response();
+    }
+    next.run(request).await
+}
+
+/// User management: coordination only, including the listing.
+pub async fn editor_only(
+    Extension(user): Extension<CurrentUser>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if user.role != EDITOR {
+        return READ_ONLY.into_response();
+    }
+    next.run(request).await
+}
+
+fn check_password(password: &str) -> Result<(), Error> {
+    if password.chars().count() < MIN_PASSWORD {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "A senha precisa ter pelo menos 10 caracteres.",
+        ));
+    }
+    Ok(())
+}
+
+async fn hashed(password: String) -> Result<String, Error> {
+    tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Não foi possível salvar a senha. Tente novamente.",
+        ))
+}
+
+fn check_profile<'a>(name: &'a str, role: &str) -> Result<&'a str, Error> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Informe o nome."));
+    }
+    if !ROLES.contains(&role) {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Selecione um perfil."));
+    }
+    Ok(name)
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Account {
+    id: i32,
+    login: String,
+    name: String,
+    role: String,
+    active: bool,
+    locked: bool,
+}
+
+const ACCOUNT: &str =
+    "id, login, name, role, active, COALESCE(locked_until > now(), false) AS locked";
+
+pub async fn list_users(State(pool): State<PgPool>) -> Result<Json<Vec<Account>>, Error> {
+    sqlx::query_as(&format!(
+        "SELECT {ACCOUNT} FROM users ORDER BY active DESC, lower(name), id"
+    ))
+    .fetch_all(&pool)
+    .await
+    .map(Json)
+    .map_err(db)
+}
+
+#[derive(Deserialize)]
+pub struct NewAccount {
+    login: String,
+    name: String,
+    role: String,
+    password: String,
+}
+
+pub async fn create_user(
+    State(pool): State<PgPool>,
+    Json(input): Json<NewAccount>,
+) -> Result<(StatusCode, Json<Account>), Error> {
+    let login = input.login.trim().to_lowercase();
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
+    if login.is_empty() || !login.chars().all(allowed) {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "No login, use apenas letras sem acento, números, ponto, hífen ou sublinhado.",
+        ));
+    }
+    let name = check_profile(&input.name, &input.role)?;
+    check_password(&input.password)?;
+    let hash = hashed(input.password).await?;
+    let account = sqlx::query_as(&format!(
+        "INSERT INTO users (login, name, role, password_hash) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (login) DO NOTHING RETURNING {ACCOUNT}"
+    ))
+    .bind(login)
+    .bind(name)
+    .bind(&input.role)
+    .bind(hash)
+    .fetch_optional(&pool)
+    .await
+    .map_err(db)?
+    .ok_or((
+        StatusCode::CONFLICT,
+        "Já existe um usuário com este login.",
+    ))?;
+    Ok((StatusCode::CREATED, Json(account)))
+}
+
+#[derive(Deserialize)]
+pub struct AccountChanges {
+    name: String,
+    role: String,
+    active: bool,
+    password: Option<String>,
+}
+
+pub async fn update_user(
+    State(pool): State<PgPool>,
+    Extension(me): Extension<CurrentUser>,
+    Path(id): Path<i32>,
+    Json(input): Json<AccountChanges>,
+) -> Result<Json<Account>, Error> {
+    let name = check_profile(&input.name, &input.role)?;
+    // Keeps at least one active coordination user: nobody can lock themselves out.
+    if id == me.id && (input.role != me.role || !input.active) {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Você não pode desativar o seu próprio usuário nem mudar o seu perfil.",
+        ));
+    }
+    let hash = match input.password.filter(|password| !password.is_empty()) {
+        Some(password) => {
+            check_password(&password)?;
+            Some(hashed(password).await?)
+        }
+        None => None,
+    };
+    let mut tx = pool.begin().await.map_err(db)?;
+    // A new password also clears the lock left by wrong attempts.
+    let account = sqlx::query_as(&format!(
+        "UPDATE users SET name = $2, role = $3, active = $4,
+            password_hash = COALESCE($5::text, password_hash),
+            failed_logins = CASE WHEN $5::text IS NULL THEN failed_logins ELSE 0 END,
+            locked_until = CASE WHEN $5::text IS NULL THEN locked_until END
+         WHERE id = $1 RETURNING {ACCOUNT}"
+    ))
+    .bind(id)
+    .bind(name)
+    .bind(&input.role)
+    .bind(input.active)
+    .bind(&hash)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?
+    .ok_or((StatusCode::NOT_FOUND, "Usuário não encontrado."))?;
+    if (hash.is_some() || !input.active) && id != me.id {
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+    }
+    tx.commit().await.map_err(db)?;
+    Ok(Json(account))
+}
+
+#[derive(Deserialize)]
+pub struct PasswordChange {
+    current: String,
+    new: String,
+}
+
+/// Any signed-in user changes their own password. Other sessions of the user end.
+pub async fn change_password(
+    State(pool): State<PgPool>,
+    Extension(me): Extension<CurrentUser>,
+    headers: HeaderMap,
+    Json(input): Json<PasswordChange>,
+) -> Result<StatusCode, Error> {
+    check_password(&input.new)?;
+    if input.new == input.current {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "A nova senha precisa ser diferente da atual.",
+        ));
+    }
+    let stored: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(me.id)
+        .fetch_one(&pool)
+        .await
+        .map_err(db)?;
+    let current = input.current;
+    let matches = tokio::task::spawn_blocking(move || verify_password(&current, &stored))
+        .await
+        .unwrap_or(false);
+    if !matches {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Senha atual incorreta."));
+    }
+    let hash = hashed(input.new).await?;
+    let mut tx = pool.begin().await.map_err(db)?;
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+        .bind(me.id)
+        .bind(hash)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2")
+        .bind(me.id)
+        .bind(session_token(&headers).map(token_hash).unwrap_or_default())
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `homecare-api set-user <login> <coordenacao|dp> <nome>`: creates the user or
+/// resets password, profile and lock. The password is the first line of stdin.
+pub async fn set_user(pool: &PgPool, args: &[String]) -> Result<(), String> {
+    let usage = "Uso: homecare-api set-user <login> <coordenacao|dp> <nome completo>";
+    let [login, role, name @ ..] = args else {
+        return Err(usage.into());
+    };
+    let login = login.trim().to_lowercase();
+    let name = name.join(" ");
+    if login.is_empty() || name.trim().is_empty() || !ROLES.contains(&role.as_str()) {
+        return Err(usage.into());
+    }
+    let mut password = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut password)
+        .map_err(|error| error.to_string())?;
+    // Windows PowerShell may put a byte order mark in front of piped text.
+    let password = password
+        .trim_start_matches('\u{feff}')
+        .trim_end_matches(['\r', '\n']);
+    if password.chars().count() < MIN_PASSWORD {
+        return Err(format!(
+            "Informe na entrada padrão uma senha com pelo menos {MIN_PASSWORD} caracteres."
+        ));
+    }
+    let hash = hash_password(password).map_err(|error| error.to_string())?;
+    let mut tx = pool.begin().await.map_err(|error| error.to_string())?;
+    let id: i32 = sqlx::query_scalar(
+        "INSERT INTO users (login, name, role, password_hash) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (login) DO UPDATE SET name = excluded.name, role = excluded.role,
+            password_hash = excluded.password_hash, active = true,
+            failed_logins = 0, locked_until = NULL
+         RETURNING id",
+    )
+    .bind(&login)
+    .bind(name.trim())
+    .bind(role)
+    .bind(hash)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| error.to_string())?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| error.to_string())?;
+    tx.commit().await.map_err(|error| error.to_string())?;
+    println!("Usuário {login} salvo com o perfil {role}.");
+    Ok(())
+}
+
+/// `homecare-api disable-user <login>`: blocks the login and ends its sessions.
+pub async fn disable_user(pool: &PgPool, args: &[String]) -> Result<(), String> {
+    let [login] = args else {
+        return Err("Uso: homecare-api disable-user <login>".into());
+    };
+    let login = login.trim().to_lowercase();
+    let id: Option<i32> =
+        sqlx::query_scalar("UPDATE users SET active = false WHERE login = $1 RETURNING id")
+            .bind(&login)
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| error.to_string())?;
+    let id = id.ok_or_else(|| format!("Usuário {login} não encontrado."))?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(id)
+        .execute(pool)
+        .await
+        .map_err(|error| error.to_string())?;
+    println!("Usuário {login} desativado.");
+    Ok(())
+}
+
+#[cfg(test)]
+pub async fn test_user(pool: &PgPool, login: &str, role: &str, password: &str) {
+    sqlx::query("INSERT INTO users (login, name, role, password_hash) VALUES ($1, $1, $2, $3)")
+        .bind(login)
+        .bind(role)
+        .bind(hash_password(password).unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
+}

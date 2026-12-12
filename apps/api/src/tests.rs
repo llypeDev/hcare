@@ -1,0 +1,337 @@
+use super::*;
+use axum::{
+    extract::{Path, Query},
+    response::Response,
+};
+use chrono::{Datelike, Days, NaiveDate};
+use serde_json::{Value, json};
+
+fn input<T: serde::de::DeserializeOwned>(value: Value) -> Json<T> {
+    Json(serde_json::from_value(value).unwrap())
+}
+
+async fn body(response: Response) -> Value {
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+/// Covers the scheduling SQL end to end: conflicts, renamed catalog entries,
+/// weekly series, confirmation kept across the series link, previews and the listings.
+#[sqlx::test]
+async fn schedule_flow(pool: PgPool) {
+    let state = || State(pool.clone());
+    let entry = |kind, value| catalog::create(state(), Path(kind), input(value));
+    let Ok((_, Json(ana))) = entry(
+        catalog::Catalog::Professionals,
+        json!({"name":"Ana","phone":"(11) 00000-0000"}),
+    )
+    .await
+    else {
+        panic!("professional")
+    };
+    let Ok((_, Json(home))) = entry(catalog::Catalog::Locations, json!({"name":"Casa"})).await
+    else {
+        panic!("location")
+    };
+    let ana = serde_json::to_value(ana).unwrap()["id"].clone();
+    let home = serde_json::to_value(home).unwrap()["id"].clone();
+
+    // A far-future Monday keeps every occurrence in the future of the series.
+    let day = NaiveDate::from_ymd_opt(2099, 1, 5).unwrap();
+    let monday = day - Days::new(day.weekday().num_days_from_monday().into());
+    let at = |offset: u64, time: &str| format!("{}T{time}", monday + Days::new(offset));
+    let night = json!({"professional_id":ana,"location_id":home,
+        "starts_at":at(0,"19:00"),"ends_at":at(1,"07:00")});
+
+    let Ok((status, Json(created))) = create_shift::create(state(), input(night.clone())).await
+    else {
+        panic!("create")
+    };
+    assert_eq!(status, StatusCode::CREATED);
+    let id = serde_json::to_value(created).unwrap()["id"]
+        .as_i64()
+        .unwrap() as i32;
+
+    // A shift that starts when another ends is consecutive, not a conflict.
+    let mut next = night.clone();
+    next["starts_at"] = at(1, "07:00").into();
+    next["ends_at"] = at(1, "13:00").into();
+    assert!(create_shift::create(state(), input(next)).await.is_ok());
+
+    // Conflicts show the current name of a renamed location.
+    assert!(
+        catalog::update(
+            state(),
+            Path((catalog::Catalog::Locations, home.as_i64().unwrap() as i32)),
+            input(json!({"name":"Casa Nova"})),
+        )
+        .await
+        .is_ok()
+    );
+    let Err(conflict) = create_shift::create(state(), input(night.clone())).await else {
+        panic!("overlap accepted")
+    };
+    assert_eq!(conflict.status(), StatusCode::CONFLICT);
+    let conflict = body(conflict).await;
+    assert_eq!(conflict[0]["id"], id);
+    assert_eq!(conflict[0]["location"], "Casa Nova");
+
+    // Linking the shift to a weekly series keeps the answer the professional already gave.
+    sqlx::query(
+        "INSERT INTO shift_confirmations (shift_id,version,recipient,state) VALUES ($1,1,'5511000000000','confirmed')",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let copies = |dates: Value| {
+        create_shift::duplicate(
+            state(),
+            Path(id),
+            input(json!({"weekly":true,"version":1,"dates":dates})),
+        )
+    };
+    let dates = json!([
+        (monday + Days::new(7)).to_string(),
+        (monday + Days::new(14)).to_string()
+    ]);
+    assert_eq!(copies(dates).await.unwrap(), StatusCode::CREATED);
+    let too_many: Vec<String> = (1..=105)
+        .map(|week| (monday + Days::new(7 * week)).to_string())
+        .collect();
+    assert_eq!(
+        copies(json!(too_many)).await.unwrap_err().status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    let Json(week) = week::list(state(), Query(serde_json::from_value(json!({"start":monday.to_string()})).unwrap()))
+        .await
+        .unwrap();
+    let week = serde_json::to_value(week).unwrap();
+    let booking = week
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|booking| booking["id"] == id)
+        .unwrap();
+    assert_eq!(booking["version"], 2);
+    assert_eq!(booking["weekly_series_id"], id);
+    assert_eq!(booking["confirmation_state"], "confirmed");
+    assert_eq!(booking["location"], "Casa Nova");
+
+    // Series removal: the first call is a preview, and only a matching confirmation deletes.
+    let (status, Json(items)) = series::remove(state(), Path(id), input(json!({"version":2})))
+        .await
+        .unwrap();
+    assert_eq!(status, StatusCode::CONFLICT);
+    let items = serde_json::to_value(items).unwrap();
+    assert_eq!(items.as_array().unwrap().len(), 3);
+    assert_eq!(items[0]["professional"], "Ana");
+    assert_eq!(items[0]["location"], "Casa Nova");
+
+    // Series edit: moving every occurrence one hour later still touches the 07:00 shift.
+    let mut later = night.clone();
+    later["version"] = 2.into();
+    later["starts_at"] = at(0, "20:00").into();
+    later["ends_at"] = at(1, "08:00").into();
+    let (status, Json(preview)) = series::update(state(), Path(id), input(later.clone()))
+        .await
+        .unwrap();
+    assert_eq!(status, StatusCode::CONFLICT);
+    let preview = serde_json::to_value(preview).unwrap();
+    assert_eq!(preview["members"].as_array().unwrap().len(), 3);
+    let conflicts = preview["conflicts"].as_array().unwrap();
+    assert_eq!(conflicts.len(), 1);
+    assert!(conflicts[0].as_str().unwrap().contains("Casa Nova"));
+    later["confirmation"] = preview;
+    let (status, _) = series::update(state(), Path(id), input(later))
+        .await
+        .unwrap();
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = series::remove(
+        state(),
+        Path(id),
+        input(json!({"version":3,"confirmation":items})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status, StatusCode::CONFLICT, "stale preview must not delete");
+    let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM shifts WHERE weekly_series_id=$1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(remaining, 3);
+
+    assert!(today(state()).await.is_ok());
+}
+
+async fn call(pool: &PgPool, method: &str, uri: &str, cookie: &str, json: Option<Value>) -> Response {
+    use tower::ServiceExt;
+    let mut request = axum::http::Request::builder().method(method).uri(uri);
+    if !cookie.is_empty() {
+        request = request.header("cookie", cookie);
+    }
+    let body = match json {
+        Some(value) => {
+            request = request.header("content-type", "application/json");
+            axum::body::Body::from(value.to_string())
+        }
+        None => axum::body::Body::empty(),
+    };
+    app(pool.clone())
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn sign_in(pool: &PgPool, login: &str, password: &str) -> Response {
+    let credentials = json!({"login":login,"password":password});
+    call(pool, "POST", "/api/auth/login", "", Some(credentials)).await
+}
+
+fn session(response: &Response) -> String {
+    let cookie = response.headers()["set-cookie"].to_str().unwrap();
+    assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"));
+    cookie.split(';').next().unwrap().to_owned()
+}
+
+/// Sessions guard the administrative API, and only coordination may write.
+#[sqlx::test]
+async fn login_and_profiles(pool: PgPool) {
+    auth::test_user(&pool, "coord", "coordenacao", "senha-de-teste-1").await;
+    auth::test_user(&pool, "dp", "dp", "senha-de-teste-2").await;
+    let professional = || Some(json!({"name":"Ana"}));
+    let catalog = "/api/catalog/professionals";
+
+    for uri in ["/api/shifts/today", "/api/auth/me", catalog] {
+        let response = call(&pool, "GET", uri, "", None).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
+    }
+    let forged = call(&pool, "GET", catalog, "homecare_session=forjado", None).await;
+    assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
+    let anonymous = call(&pool, "POST", catalog, "", professional()).await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+    assert_eq!(
+        sign_in(&pool, "coord", "senha errada").await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        sign_in(&pool, "ninguem", "senha-de-teste-1").await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let response = sign_in(&pool, " Coord ", "senha-de-teste-1").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let coord = session(&response);
+    assert_eq!(body(response).await["role"], "coordenacao");
+    let created = call(&pool, "POST", catalog, &coord, professional()).await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+
+    let dp = session(&sign_in(&pool, "dp", "senha-de-teste-2").await);
+    let me = call(&pool, "GET", "/api/auth/me", &dp, None).await;
+    assert_eq!(body(me).await["role"], "dp");
+    let listed = call(&pool, "GET", catalog, &dp, None).await;
+    assert_eq!(listed.status(), StatusCode::OK);
+    let denied = call(&pool, "POST", catalog, &dp, professional()).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    let denied = call(&pool, "DELETE", "/api/shifts/1?version=1", &dp, None).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+    let stored: String = sqlx::query_scalar("SELECT string_agg(token_hash, ',') FROM sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!stored.contains(coord.split('=').nth(1).unwrap()));
+
+    let out = call(&pool, "POST", "/api/auth/logout", &coord, None).await;
+    assert_eq!(out.status(), StatusCode::NO_CONTENT);
+    let after = call(&pool, "GET", catalog, &coord, None).await;
+    assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+
+    // Five wrong passwords lock the login, even for the right password.
+    for _ in 0..5 {
+        sign_in(&pool, "dp", "senha errada").await;
+    }
+    assert_eq!(
+        sign_in(&pool, "dp", "senha-de-teste-2").await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+
+    // The WhatsApp webhook keeps its own verification and needs no session.
+    let webhook = call(&pool, "POST", "/webhooks/whatsapp", "", Some(json!({}))).await;
+    assert_ne!(webhook.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// Coordination manages users, and every profile changes its own password.
+#[sqlx::test]
+async fn user_management(pool: PgPool) {
+    auth::test_user(&pool, "coord", "coordenacao", "senha-de-teste-1").await;
+    auth::test_user(&pool, "dp", "dp", "senha-de-teste-2").await;
+    let coord = session(&sign_in(&pool, "coord", "senha-de-teste-1").await);
+    let dp = session(&sign_in(&pool, "dp", "senha-de-teste-2").await);
+    let status = |response: Response| response.status();
+
+    // The DP profile cannot even list users.
+    assert_eq!(status(call(&pool, "GET", "/api/users", &dp, None).await), StatusCode::FORBIDDEN);
+    assert_eq!(status(call(&pool, "GET", "/api/users", "", None).await), StatusCode::UNAUTHORIZED);
+
+    let new = |login: &str, password: &str| json!({"login":login,"name":"Maria","role":"dp","password":password});
+    let post = |value: Value| call(&pool, "POST", "/api/users", &coord, Some(value));
+    assert_eq!(status(post(new("maria", "curta")).await), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(status(post(new("maria silva", "senha-de-teste-3")).await), StatusCode::UNPROCESSABLE_ENTITY);
+    let created = post(new(" Maria ", "senha-de-teste-3")).await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let created = body(created).await;
+    assert_eq!(created["login"], "maria");
+    assert!(created.get("password_hash").is_none());
+    assert_eq!(status(post(new("maria", "senha-de-teste-3")).await), StatusCode::CONFLICT);
+    let maria = format!("/api/users/{}", created["id"]);
+    let maria_session = session(&sign_in(&pool, "maria", "senha-de-teste-3").await);
+
+    let listed = body(call(&pool, "GET", "/api/users", &coord, None).await).await;
+    assert_eq!(listed.as_array().unwrap().len(), 3);
+
+    // Coordination cannot lock itself out.
+    let me = body(call(&pool, "GET", "/api/auth/me", &coord, None).await).await;
+    let own = format!("/api/users/{}", me["id"]);
+    for change in [
+        json!({"name":"Coord","role":"dp","active":true}),
+        json!({"name":"Coord","role":"coordenacao","active":false}),
+    ] {
+        let response = call(&pool, "PUT", &own, &coord, Some(change)).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    // A password reset ends the sessions of that user and replaces the password.
+    let reset = json!({"name":"Maria Silva","role":"coordenacao","active":true,"password":"senha-de-teste-4"});
+    let updated = call(&pool, "PUT", &maria, &coord, Some(reset)).await;
+    assert_eq!(updated.status(), StatusCode::OK);
+    assert_eq!(body(updated).await["role"], "coordenacao");
+    assert_eq!(status(call(&pool, "GET", "/api/auth/me", &maria_session, None).await), StatusCode::UNAUTHORIZED);
+    assert_eq!(status(sign_in(&pool, "maria", "senha-de-teste-3").await), StatusCode::UNAUTHORIZED);
+    assert_eq!(status(sign_in(&pool, "maria", "senha-de-teste-4").await), StatusCode::OK);
+
+    // Deactivation blocks the login.
+    let off = json!({"name":"Maria Silva","role":"coordenacao","active":false});
+    assert_eq!(status(call(&pool, "PUT", &maria, &coord, Some(off)).await), StatusCode::OK);
+    assert_eq!(status(sign_in(&pool, "maria", "senha-de-teste-4").await), StatusCode::UNAUTHORIZED);
+
+    // Own password: the DP profile may change it, the current one is required,
+    // and the other sessions of the user end.
+    let other = session(&sign_in(&pool, "dp", "senha-de-teste-2").await);
+    let change = |current: &str, new: &str| {
+        call(&pool, "POST", "/api/auth/password", &dp, Some(json!({"current":current,"new":new})))
+    };
+    assert_eq!(status(change("senha errada", "senha-de-teste-5").await), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(status(change("senha-de-teste-2", "curta").await), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(status(change("senha-de-teste-2", "senha-de-teste-5").await), StatusCode::NO_CONTENT);
+    assert_eq!(status(call(&pool, "GET", "/api/auth/me", &dp, None).await), StatusCode::OK);
+    assert_eq!(status(call(&pool, "GET", "/api/auth/me", &other, None).await), StatusCode::UNAUTHORIZED);
+    assert_eq!(status(sign_in(&pool, "dp", "senha-de-teste-2").await), StatusCode::UNAUTHORIZED);
+    assert_eq!(status(sign_in(&pool, "dp", "senha-de-teste-5").await), StatusCode::OK);
+}

@@ -1,0 +1,109 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import {
+  Archive, ArrowRight, Calendar, CalendarCheck, ChatBubble, CheckCircle, Clock, Copy, EditPencil, Group, Hourglass, Eye, EyeClosed, Key, List, Lock, LogOut, Menu, NavArrowDown, Search, ShieldCheck, User, UserCircle, Xmark, InfoCircle, MapPin,
+  NavArrowLeft, NavArrowRight, Plus, Refresh, Repeat, Trash, ViewColumns3, WarningCircle, WarningTriangle,
+} from 'iconoir-react'
+
+const icons = {
+  user: User, users: UserCircle, eye: Eye, hide: EyeClosed, lock: Lock, logout: LogOut, key: Key,
+  arrow: ArrowRight, down: NavArrowDown, close: Xmark, search: Search, menu: Menu, shield: ShieldCheck, list: List,
+  calendar: Calendar, today: CalendarCheck, week: ViewColumns3, people: Group, location: MapPin, plus: Plus, refresh: Refresh,
+  left: NavArrowLeft, right: NavArrowRight, success: CheckCircle, warning: WarningTriangle, danger: WarningCircle,
+  info: InfoCircle, edit: EditPencil, copy: Copy, repeat: Repeat, trash: Trash, chat: ChatBubble, clock: Clock,
+  soon: Hourglass, inbox: Archive,
+}
+
+export type IconName = keyof typeof icons
+
+/** Icons come from Iconoir (iconoir.com); add a name to the map above to use another one. */
+export function Icon({ name, size = 19 }: { name: IconName, size?: number }) {
+  const Glyph = icons[name]
+  return <Glyph className="icon" width={size} height={size} strokeWidth={1.7} aria-hidden="true" />
+}
+
+export type Appearance = 'neutral' | 'success' | 'information' | 'warning' | 'danger' | 'discovery'
+
+export function Lozenge({ appearance = 'neutral', title, children }: { appearance?: Appearance, title?: string, children: ReactNode }) {
+  return <span className={'lozenge lozenge-' + appearance} title={title}>{children}</span>
+}
+
+const avatarTones = ['blue', 'teal', 'purple', 'orange', 'magenta', 'green']
+
+/** Without a seed, the colour comes from the name, so the same person keeps the same colour on every screen. */
+export function Avatar({ name, seed = Array.from(name).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) }: { name: string, seed?: number }) {
+  const words = name.trim().split(/\s+/)
+  const initials = ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
+  return <span className={'avatar avatar-' + avatarTones[Math.abs(seed) % avatarTones.length]} aria-hidden="true">{initials || '?'}</span>
+}
+
+const messageIcons: Record<Exclude<Appearance, 'neutral' | 'discovery'>, IconName> = {
+  success: 'success', information: 'info', warning: 'warning', danger: 'danger',
+}
+
+/** Section message: feedback that stays next to the content it refers to. */
+export function Message({ appearance, role, title, children }: {
+  appearance: keyof typeof messageIcons, role: 'status' | 'alert', title?: string, children?: ReactNode
+}) {
+  return <div className={'message message-' + appearance} role={role}>
+    <Icon name={messageIcons[appearance]} />
+    <div className="message-body">{title && <strong>{title}</strong>}{children}</div>
+  </div>
+}
+
+export function EmptyState({ icon, title, children, role }: { icon: IconName, title: string, children?: ReactNode, role?: 'status' | 'alert' }) {
+  return <div className="empty-state" role={role}>
+    <span className="empty-icon"><Icon name={icon} size={32} /></span>
+    <strong>{title}</strong>
+    {children}
+  </div>
+}
+
+export function Loading({ children }: { children: ReactNode }) {
+  return <div className="empty-state" role="status"><span className="spinner" aria-hidden="true" />{children}</div>
+}
+
+export function Brand() {
+  return <div className="brand"><img width="42" height="42" src="/homecare.svg" alt="" />Homecare</div>
+}
+
+export function matches(query: string, ...values: (string | number | undefined)[]) {
+  const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const source = normalize(values.join(' '))
+  return normalize(query).trim().split(/\s+/).every(word => source.includes(word))
+}
+
+export function SearchField({ placeholder, value, onChange }: {
+  placeholder: string, value: string, onChange: (value: string) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  return <div className="input-icon search">
+    <Icon name="search" />
+    <input ref={input} type="search" aria-label={placeholder} placeholder={placeholder} value={value} onChange={e => onChange(e.target.value)} />
+    {value && <button type="button" className="subtle" aria-label="Limpar busca" onClick={() => { onChange(''); input.current?.focus() }}><Icon name="close" /></button>}
+  </div>
+}
+
+export function NoResults({ clear }: { clear: () => void }) {
+  return <EmptyState icon="search" title="Nenhum resultado encontrado">
+    <button onClick={clear}>Limpar filtros</button>
+  </EmptyState>
+}
+
+export function FormDialog({ title, saving, onClose, children }: {
+  title: string, saving: boolean, onClose: () => void, children: ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    element.querySelector<HTMLElement>('input:not(:disabled)')?.focus()
+    return () => element.close()
+  }, [])
+  return <dialog ref={dialog} className="form-dialog" aria-labelledby="form-title"
+    onCancel={e => { e.preventDefault(); if (!saving) onClose() }}>
+    <div className="dialog-title"><h2 id="form-title">{title}</h2>
+      <button type="button" className="subtle square" aria-label="Fechar" disabled={saving} onClick={onClose}><Icon name="close" size={23} /></button>
+    </div>
+    {children}
+  </dialog>
+}
