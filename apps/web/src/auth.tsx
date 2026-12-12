@@ -26,27 +26,6 @@ window.fetch = async (input, init) => {
   return response
 }
 
-function DayClock() {
-  const [date, setDate] = useState(() => new Date())
-  useEffect(() => {
-    const interval = setInterval(() => setDate(new Date()), 15000)
-    return () => clearInterval(interval)
-  }, [])
-  const timeZone = 'America/Sao_Paulo'
-  const time = date.toLocaleTimeString('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  const [hour, minute] = time.split(':').map(Number)
-  return <footer className="day-clock container">
-    <div className="clock-caption">
-      <span>{date.toLocaleDateString('pt-BR', { timeZone, dateStyle: 'full' })}</span>
-      <span>São Paulo <time>{time}</time></span>
-    </div>
-    <div className="ruler" aria-hidden="true">
-      {Array.from({ length: 25 }, (_, h) => <span key={h}>{String(h).padStart(2, '0')}</span>)}
-      <i style={{ left: (hour + minute / 60) * 100 / 24 + '%' }} />
-    </div>
-  </footer>
-}
-
 function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, onLogin: (user: User) => void }) {
   const [visible, setVisible] = useState(false)
   const [sending, setSending] = useState(false)
@@ -68,32 +47,41 @@ function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, 
     finally { setSending(false) }
   }
   return <main className="login">
-    <header className="topbar"><div className="container"><Brand /><span className="app-name">Gestão de escalas</span></div></header>
     <div className="login-content">
+      <Brand />
       <form onSubmit={submit}>
-        <h1>Acesso ao sistema</h1>
+        <div>
+          <h1>Boas-vindas<span>!</span></h1>
+          <p>Entre na sua conta para acessar a escala de plantões.</p>
+        </div>
         {retry && !error && <Message appearance="warning" role="alert">
           Não foi possível verificar sua sessão.
           <button type="button" disabled={sending} onClick={retry}><Icon name="refresh" />Tentar novamente</button>
         </Message>}
         {ended && !error && <Message appearance="information" role="status">Sua sessão terminou. Entre novamente.</Message>}
         <label>Usuário
-          <input name="login" autoComplete="username" autoCapitalize="none" autoFocus required disabled={sending} />
+          <span className="input-icon"><Icon name="user" size={21} />
+            <input name="login" placeholder="Digite seu usuário" autoComplete="username" autoCapitalize="none" autoFocus required disabled={sending} />
+          </span>
         </label>
         <div className="login-password">
           <label htmlFor="password">Senha</label>
-          <div className="input-icon">
-            <input id="password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required disabled={sending} />
+          <div className="input-icon"><Icon name="lock" size={21} />
+            <input id="password" name="password" placeholder="Digite sua senha" type={visible ? 'text' : 'password'} autoComplete="current-password" required disabled={sending} />
             <button type="button" className="subtle" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(v => !v)}>
               <Icon name={visible ? 'hide' : 'eye'} size={21} />
             </button>
           </div>
         </div>
         {error && <Message appearance="danger" role="alert">{error}</Message>}
-        <button className="primary" disabled={sending}>{sending ? 'Entrando…' : 'Entrar'}</button>
+        <button className="primary" disabled={sending}>{sending ? 'Entrando…' : <>Entrar <Icon name="arrow" size={21} /></>}</button>
       </form>
+      <p className="login-note"><Icon name="shield" />Acesso restrito à equipe Homecare</p>
     </div>
-    <DayClock />
+    <div className="login-art" aria-hidden="true">
+      <img src="/cuidado.webp" alt="" />
+      <div>Cuidar é estar <em>presente.</em></div>
+    </div>
   </main>
 }
 

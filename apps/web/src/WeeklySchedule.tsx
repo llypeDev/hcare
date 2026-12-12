@@ -109,7 +109,7 @@ function WeekGrid({ start, query, revision, filtered, selected, setSelected, onE
   const people = groupWeek(bookings, dates)
   const total = bookings.filter(b => b.id !== null).length
   return <section className="card">
-    <div className="card-header"><h2>{total} {total === 1 ? 'plantão' : 'plantões'} na semana</h2>
+    <div className="card-header"><h2>Escala por profissional</h2><span className="badge">{total}</span>
       {canEdit && <span className="card-hint">Selecione um plantão para editar, duplicar ou pedir confirmação.</span>}</div>
     <div className="day-picker" role="group" aria-label="Dia da semana">
       {dates.map(day => <button key={day} aria-pressed={selected === day} onClick={() => setSelected(day)}>
