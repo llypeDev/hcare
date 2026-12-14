@@ -1,3 +1,4 @@
+import { MonthControl } from './DateControl'
 import { useState } from 'react'
 import { exportCSV } from './csv'
 import { duration, today, useReport, type Line } from './time'
@@ -65,7 +66,7 @@ export function Payroll() {
   return <>
     <div className="card time-tools">
       <div className="card-header">
-        <input type="month" aria-label="Competência" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value) }} />
+        <MonthControl label="Competência" value={month} onChange={v => { if (v) setMonth(v) }} />
         <button className="square" onClick={refresh} aria-label="Atualizar"><Icon name="refresh" /></button>
         <ExportButton disabled={!visible.length} onPress={() => download(month, visible)} />
         <SearchField placeholder="Nome ou nº do profissional" value={search} onChange={setSearch} />

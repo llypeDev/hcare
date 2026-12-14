@@ -1,3 +1,5 @@
+import { Choice } from './Choice'
+import { DateControl, DateTimeControl } from './DateControl'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useCanEdit } from './auth'
 import { loadCatalog, type Entry } from './catalog'
@@ -53,15 +55,15 @@ function Adjustment({ edit: { shift, period }, close, saved }: {
         O período ficará no histórico e será excluído da soma de horas. Para corrigir horários, lance um novo período depois.
       </Message> : <fieldset disabled={saving}>
         <label>Quem trabalhou
-          <select key={people.length} name="professional_id" required defaultValue={shift.professional_id}>
+          <Choice disabled={saving} key={people.length} icon="user" name="professional_id" required defaultValue={shift.professional_id}>
             {people.map(p => <option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}
-          </select>
+          </Choice>
         </label>
-        <label>Entrada<input name="entered_at" type="datetime-local" step="1" required /></label>
+        <DateTimeControl label="Entrada" name="entered_at" disabled={saving} />
         <label className="recipient-permission"><input type="checkbox" checked={pause} onChange={e => setPause(e.target.checked)} />Incluir intervalo</label>
-        {pause && <><label>Início do intervalo<input name="paused_at" type="datetime-local" step="1" required /></label>
-          <label>Retorno<input name="resumed_at" type="datetime-local" step="1" required /></label></>}
-        <label>Saída<input name="exited_at" type="datetime-local" step="1" required /></label>
+        {pause && <><DateTimeControl label="Início do intervalo" name="paused_at" disabled={saving} />
+          <DateTimeControl label="Retorno" name="resumed_at" disabled={saving} /></>}
+        <DateTimeControl label="Saída" name="exited_at" disabled={saving} />
         <small>Horários de São Paulo. Em caso de troca, registre um período para cada profissional.</small>
       </fieldset>}
       <label>Justificativa<input name="reason" required maxLength={500} disabled={saving} placeholder="Informe o motivo sem dados clínicos" /></label>
@@ -140,7 +142,7 @@ function Attendance({ worker }: { worker: boolean }) {
   return <>
     <section className="card time-tools">
       <div className="card-header">
-        <input type="date" aria-label="Data dos plantões" value={day} onChange={e => { if (e.target.value) { setDay(e.target.value); setNotice('') } }} />
+        <DateControl label="Data dos plantões" value={day} onChange={v => { if (v) { setDay(v); setNotice('') } }} />
         <button onClick={() => { setDay(today()); setNotice(''); refresh() }}>Hoje</button>
         <button className="square" aria-label="Atualizar" onClick={refresh}><Icon name="refresh" /></button>
         {!worker && <SearchField placeholder="Profissional, local ou nº do plantão" value={search} onChange={setSearch} />}

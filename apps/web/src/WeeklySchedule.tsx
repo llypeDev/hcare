@@ -1,3 +1,4 @@
+import { Choice } from './Choice'
 import { useEffect, useState } from 'react'
 import { loadCatalog, type Entry } from './catalog'
 import { useCanEdit } from './auth'
@@ -201,14 +202,14 @@ export function WeeklySchedule() {
         </div>
       </div>
       <div className="week-filters">
-        <label><span className="visually-hidden">Profissional</span><select value={professional} disabled={!catalogs} onChange={e => setProfessional(e.target.value)}>
+        <label><span className="visually-hidden">Profissional</span><Choice icon="user" value={professional} disabled={!catalogs} onChange={v => setProfessional(v)}>
           <option value="">Todos os profissionais</option>
           {catalogs?.professionals.map(p => <option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}
-        </select></label>
-        <label><span className="visually-hidden">Local de atendimento</span><select value={location} disabled={!catalogs} onChange={e => setLocation(e.target.value)}>
+        </Choice></label>
+        <label><span className="visually-hidden">Local de atendimento</span><Choice icon="location" value={location} disabled={!catalogs} onChange={v => setLocation(v)}>
           <option value="">Todos os locais</option>
           {catalogs?.locations.map(l => <option key={l.id} value={l.id}>{l.name} · #{l.id}</option>)}
-        </select></label>
+        </Choice></label>
         {(professional || location) && <button className="subtle" onClick={() => { setProfessional(''); setLocation('') }}><Icon name="close" size={16} />Limpar filtros</button>}
       </div>
     </div>

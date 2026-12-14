@@ -1,3 +1,5 @@
+import { Choice } from './Choice'
+import { DateControl } from './DateControl'
 import { useState, type FormEvent } from 'react'
 import { useCanEdit } from './auth'
 import { AlertWhatsApp, DeliveryBadge, type Delivery } from './AlertWhatsApp'
@@ -98,13 +100,13 @@ export function AttendanceAlerts() {
   return <>
     <div className="card time-tools">
       <div className="card-header">
-        <input type="date" aria-label="Data dos alertas" value={date} onChange={e => selectDay(e.target.value)} />
+        <DateControl label="Data dos alertas" value={date} onChange={v => selectDay(v)} />
         <button onClick={() => { selectDay(today()); refresh() }}>Hoje</button>
         <button aria-label="Atualizar alertas" className="square" onClick={refresh}><Icon name="refresh" /></button>
-        <select className="alert-filter" aria-label="Filtrar alertas" value={filter} onChange={e => setFilter(e.target.value)}>
+        <Choice className="alert-filter" aria-label="Filtrar alertas" value={filter} onChange={v => setFilter(v)}>
           <option value="all">Todos os alertas</option><option value="pending">Pendentes</option><option value="reviewed">Conferidos</option>
           {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        </Choice>
         <SearchField placeholder="Profissional, local ou nº do plantão" value={query} onChange={setQuery} />
       </div>
       <p>Limites definidos em Locais. A primeira entrada válida inclui substitutos. Plantões sem cobertura ficam na fila de Coberturas até o término.</p>

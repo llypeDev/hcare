@@ -116,6 +116,7 @@ fn app(pool: PgPool) -> Router {
         .route_layer(session());
     // Administrative profiles read. Writes need the coordination profile.
     let protected = Router::new()
+        .route("/api/catalog/professionals/{id}/photo", get(catalog::photo))
         .route("/api/time/{id}/manual", post(timekeeping::manual))
         .route("/api/time/alerts", get(alerts::list))
         .route("/api/time/alerts/{id}/review", post(alerts::review))

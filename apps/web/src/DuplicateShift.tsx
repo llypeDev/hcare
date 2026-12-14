@@ -1,3 +1,4 @@
+import { DateControl } from './DateControl'
 import { useState, type FormEvent } from 'react'
 import type { EditableShift } from './ShiftForm'
 import { Icon, Message } from './ui'
@@ -63,13 +64,13 @@ export function DuplicateShift({ weekly, shift, summary, saving, setSaving, onBa
     <div className="summary-box"><span>{summary}</span></div>
     <fieldset disabled={saving}>
       {weekly ? <>
-        <label>Repetir até<input type="date" autoFocus required min={occurrence(1)} max={occurrence(maxCopies)} value={until}
-          onChange={e => { setUntil(e.target.value); setWarnings([]); setError('') }} /></label>
+        <label>Repetir até<DateControl label="Repetir até" autoFocus required min={occurrence(1)} max={occurrence(maxCopies)} value={until}
+          onChange={v => { setUntil(v); setWarnings([]); setError('') }} /></label>
         <small>Primeira repetição em {occurrence(1).split('-').reverse().join('/')}.</small>
         {count > 0 && count <= maxCopies && <Message appearance="information" role="status">{count === 1 ? '1 novo plantão' : count + ' novos plantões'} · Último início em {occurrence(count).split('-').reverse().join('/')}.</Message>}
       </> : <>{dates.map((d, i) => <div className="copy-date" key={d.key}>
-        <label>Data de início da cópia {i + 1}<input type="date" autoFocus={i === 0} required value={d.value}
-          onChange={e => updateDates(dates.map(row => row.key === d.key ? { ...row, value: e.target.value } : row))} /></label>
+        <label>Data de início da cópia {i + 1}<DateControl label="Data de início da cópia" autoFocus={i === 0} required value={d.value}
+          onChange={v => updateDates(dates.map(row => row.key === d.key ? { ...row, value: v } : row))} /></label>
         {dates.length > 1 && <button type="button" className="subtle" aria-label={'Remover data ' + (i + 1)}
           onClick={() => updateDates(dates.filter(row => row.key !== d.key))}>Remover</button>}
       </div>)}

@@ -1,3 +1,5 @@
+import { Choice } from './Choice'
+import { DateControl, TimeControl } from './DateControl'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { loadCatalog, type Entry } from './catalog'
 import { DuplicateShift } from './DuplicateShift'
@@ -251,28 +253,32 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
         ].filter(Boolean).join(' e ')}.</Message>}
       <fieldset key={catalogs ? 'ready' : 'loading'} disabled={saving || !catalogs}>
         {initial?.weekly_series_id && <label>Aplicar alterações a
-          <select value={future ? 'future' : 'one'} onChange={e => setFuture(e.target.value === 'future')}>
+          <Choice disabled={saving || !catalogs} value={future ? 'future' : 'one'} onChange={v => { setFuture(v === 'future'); resetWarnings() }}>
             <option value="one">Somente este plantão</option>
             <option value="future">Todos os plantões futuros desta série</option>
-          </select>
+          </Choice>
         </label>}
         {future && <small>Todos os plantões que ainda não começaram receberão o profissional, o local e os horários abaixo. Mudar a data desloca as ocorrências pelo mesmo número de dias.</small>}
-        <label>Profissional<select autoFocus name="professional_id" required defaultValue={initial?.professional_id ?? defaults?.professional ?? ''}>
+        <label>Profissional<Choice disabled={saving || !catalogs} autoFocus onChange={resetWarnings} icon="user" name="professional_id" required defaultValue={initial?.professional_id ?? defaults?.professional ?? ''}>
           <option value="" disabled>Selecionar profissional</option>
           {catalogs?.professionals.map(p => <option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}
-        </select></label>
-        <label>Local de atendimento<select name="location_id" required defaultValue={initial?.location_id ?? defaults?.location ?? ''}>
+        </Choice></label>
+        <label>Local de atendimento<Choice disabled={saving || !catalogs} onChange={resetWarnings} icon="location" name="location_id" required defaultValue={initial?.location_id ?? defaults?.location ?? ''}>
           <option value="" disabled>Selecionar local</option>
           {catalogs?.locations.map(l => <option key={l.id} value={l.id}>{l.name} · #{l.id}</option>)}
-        </select></label>
+        </Choice></label>
         <div className="time-fields">
-          <label>Data de início<input type="date" name="start_date" value={startDate} required onChange={e => {
-            if (startDate === endDate) setEndDate(e.target.value)
-            setStartDate(e.target.value)
+          <label>Data de início<DateControl label="Data de início" name="start_date" disabled={saving || !catalogs} value={startDate} required onChange={date => {
+            if (startDate === endDate) setEndDate(date)
+            setStartDate(date)
+            resetWarnings()
           }} /></label>
-          <label>Hora de início<input type="time" name="start_time" value={startTime} onChange={e => setStartTime(e.target.value)} required /></label>
-          <label>Data de término<input type="date" name="end_date" value={endDate} onChange={e => setEndDate(e.target.value)} required /></label>
-          <label>Hora de término<input type="time" name="end_time" value={endTime} onChange={e => setEndTime(e.target.value)} required /></label>
+          <label>Hora de início<TimeControl label="Hora de início" name="start_time" disabled={saving || !catalogs} value={startTime}
+            onChange={v => { setStartTime(v); resetWarnings() }} /></label>
+          <label>Data de término<DateControl label="Data de término" name="end_date" disabled={saving || !catalogs} value={endDate} required
+            onChange={v => { setEndDate(v); resetWarnings() }} /></label>
+          <label>Hora de término<TimeControl label="Hora de término" name="end_time" disabled={saving || !catalogs} value={endTime}
+            onChange={v => { setEndTime(v); resetWarnings() }} /></label>
         </div>
         <div className="duration">
           <span>Duração{duration > 0 && <strong> · {Math.floor(duration / 60)}h {duration % 60 || ''}{duration % 60 ? 'min' : ''}</strong>}</span>
@@ -316,5 +322,6 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
           : conflicts.length ? 'Salvar com sobreposição' : initial ? 'Salvar alterações' : 'Salvar plantão'}</button>
       </div>
     </form>
+    <div className="dialog-popovers" />
   </dialog>
 }

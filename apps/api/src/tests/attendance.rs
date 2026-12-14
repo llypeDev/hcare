@@ -378,3 +378,76 @@ async fn alert_stages_and_review(pool: PgPool) {
     );
     assert_eq!(body(closed().await).await, json!([]));
 }
+
+#[sqlx::test]
+async fn catalog_pictures_and_independent_pins(pool: PgPool) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let (coord, dp) = seed(&pool).await;
+    let site = |v| call(&pool, "PUT", "/api/catalog/locations/1", &coord, Some(v));
+    let res = site(json!({"name":"Casa","latitude":0.0,"longitude":-45.0,"map_only":true})).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let pin = body(res).await;
+    assert_eq!(pin["latitude"], 0.0);
+    assert!(pin.get("radius_m").is_none());
+    assert_eq!(
+        site(json!({"name":"Casa","latitude":10,"map_only":true}))
+            .await
+            .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let list = body(call(&pool, "GET", "/api/catalog/locations", &dp, None).await).await;
+    assert!(list[0].get("longitude").is_none());
+    let erased = body(site(json!({"name":"Casa","clear_geofence":true})).await).await;
+    assert!(erased.get("latitude").is_none());
+
+    let uri = "/api/catalog/professionals/1/photo";
+    let update = |v| {
+        call(
+            &pool,
+            "PUT",
+            "/api/catalog/professionals/1",
+            &coord,
+            Some(v),
+        )
+    };
+    assert_eq!(
+        update(json!({"name":"Ana","photo":"AAAA"})).await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&image::RgbImage::new(30, 30))
+        .unwrap();
+    let updated = body(update(json!({"name":"Ana","photo":STANDARD.encode(jpeg)})).await).await;
+    assert_eq!(updated["photo_version"], 1);
+    assert!(updated.get("photo").is_none());
+    assert_eq!(
+        call(&pool, "GET", uri, "", None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let kept = body(update(json!({"name":"Ana Rosa"})).await).await;
+    assert_eq!(kept["photo_version"], 1);
+    let photo = call(&pool, "GET", uri, &dp, None).await;
+    assert_eq!(photo.status(), StatusCode::OK);
+    assert_eq!(photo.headers()["content-type"], "image/jpeg");
+    assert_eq!(
+        call(
+            &pool,
+            "PUT",
+            "/api/catalog/professionals/1",
+            &dp,
+            Some(json!({"name":"Ana","photo":""}))
+        )
+        .await
+        .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        update(json!({"name":"Ana","photo":""})).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&pool, "GET", uri, &coord, None).await.status(),
+        StatusCode::NOT_FOUND
+    );
+}

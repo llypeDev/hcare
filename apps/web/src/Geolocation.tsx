@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { type Entry } from './catalog'
 import { type LocationCheck, record } from './time'
 import { Icon, Lozenge, Message } from './ui'
+
+const MapCanvas = lazy(() => import('./LocationMap').then(module => ({ default: module.MapCanvas })))
 
 type Reading = { status: 'located', latitude: number, longitude: number, accuracy: number }
   | { status: 'denied' | 'unavailable' }
@@ -22,21 +24,34 @@ function locate(): Promise<Reading> {
   })
 }
 
-export function LocationSettings({ entry, saving }: { entry: Entry | null, saving: boolean }) {
+export function LocationSettings({ entry, reference, saving, startPin, busy, onBusy }: {
+  startPin: boolean, entry: Entry | null, reference?: Entry, saving: boolean,
+  busy: boolean, onBusy: (busy: boolean) => void,
+}) {
   const [enabled, setEnabled] = useState(entry?.radius_m !== undefined)
+  const [showPin, setShowPin] = useState(startPin || entry?.latitude != null)
+  const [radius, setRadius] = useState(String(entry?.radius_m ?? 150))
   const [lat, setLat] = useState(String(entry?.latitude ?? ''))
   const [lon, setLon] = useState(String(entry?.longitude ?? ''))
-  const [busy, setBusy] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const [info, setInfo] = useState('')
+  const valid = lat !== '' && lon !== '' && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lon)) <= 180
+  const pins = valid ? [{ id: 0, name: entry?.name ?? 'Novo local', latitude: Number(lat), longitude: Number(lon),
+    radius_m: enabled && Number(radius) > 0 && Number(radius) <= 10000 ? Number(radius) : undefined }] : []
   async function useHere() {
-    setBusy(true)
+    onBusy(true)
     const result = await locate()
+    if (!mounted.current) return
     if (result.status === 'located') {
       setLat(result.latitude.toFixed(6))
       setLon(result.longitude.toFixed(6))
       setInfo('Precisão estimada de ' + Math.ceil(result.accuracy) + ' m. Confira a posição antes de salvar.')
     } else setInfo('Localização indisponível. Confira a permissão ou preencha as coordenadas manualmente.')
-    setBusy(false)
+    onBusy(false)
   }
   return <fieldset disabled={saving}>
     <div className="geo-pair">
@@ -44,17 +59,30 @@ export function LocationSettings({ entry, saving }: { entry: Entry | null, savin
       <label>Possível falta (min)<input type="number" name="absence_minutes" required min="2" max="1440" defaultValue={entry?.absence_minutes ?? 60} /></label>
     </div>
     <small>Minutos após o início previsto. A mudança recalcula os alertas deste local, inclusive em datas anteriores.</small>
-    <label className="recipient-permission"><input name="geo" type="checkbox" checked={enabled}
-      onChange={e => setEnabled(e.target.checked)} />Conferir localização na entrada e na saída</label>
-    {enabled && <>
+    <label className="recipient-permission"><input name="pin" type="checkbox" checked={showPin} disabled={busy}
+      onChange={e => { setShowPin(e.target.checked); if (!e.target.checked) setEnabled(false) }} />Marcar no mapa</label>
+    {showPin && <>
+      <small>Clique no mapa para posicionar o marcador ou informe as coordenadas.</small>
+      <Suspense fallback={<small>Carregando mapa…</small>}>
+        <MapCanvas pins={pins} selected={0} reference={reference} onPosition={({ latitude, longitude }) => {
+          if (saving || busy) return
+          setLat(latitude.toFixed(6)); setLon(longitude.toFixed(6)); setInfo('')
+        }} />
+      </Suspense>
       <div className="geo-pair">
-        <label>Latitude<input name="latitude" type="number" step="any" required min="-90" max="90" value={lat} onChange={e => setLat(e.target.value)} /></label>
-        <label>Longitude<input name="longitude" type="number" step="any" required min="-180" max="180" value={lon} onChange={e => setLon(e.target.value)} /></label>
+        <label>Latitude<input name="latitude" type="number" step="any" required min="-90" max="90" readOnly={busy} value={lat} onChange={e => { setLat(e.target.value); setInfo('') }} /></label>
+        <label>Longitude<input name="longitude" type="number" step="any" required min="-180" max="180" readOnly={busy} value={lon} onChange={e => { setLon(e.target.value); setInfo('') }} /></label>
       </div>
-      <label>Raio de referência (m)<input name="radius_m" required type="number" min="1" max="10000" defaultValue={entry?.radius_m ?? 150} /></label>
       <button type="button" disabled={busy} onClick={useHere}><Icon name="location" />{busy ? 'Localizando…' : 'Usar minha posição atual'}</button>
-      <small role="status">{info || 'Use sua posição apenas se estiver no local de atendimento. Ao salvar, as coordenadas passam a ser a referência deste local.'}</small>
+      <small role="status">{info || 'Use sua posição somente se estiver no local de atendimento.'}</small>
+      <label className="recipient-permission"><input name="geo" type="checkbox" checked={enabled}
+        onChange={e => setEnabled(e.target.checked)} />Conferir localização na entrada e na saída</label>
+      {enabled && <label>Raio de referência (m)<input name="radius_m" required type="number" min="1" max="10000"
+        value={radius} onChange={e => setRadius(e.target.value)} /></label>}
     </>}
+    {entry?.radius_m && !enabled && <Message appearance="warning" role="status">
+      Ao salvar, a conferência de localização deste local será desativada.
+    </Message>}
   </fieldset>
 }
 

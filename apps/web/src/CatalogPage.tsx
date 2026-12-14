@@ -1,8 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { loadCatalog, type CatalogKind, type Entry } from './catalog'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { Grid01, Map01 } from '@untitledui/icons'
+import { Choice } from './Choice'
+import { PhotoPicker, ProfessionalCards } from './Professionals'
+import { photoUrl, loadCatalog, type CatalogKind, type Entry } from './catalog'
 import { useCanEdit } from './auth'
 import { LocationSettings } from './Geolocation'
 import { Avatar, EmptyState, FormDialog, Icon, Loading, Message, NoResults, SearchField, matches, CreateButton } from './ui'
+
+const LocationMap = lazy(() => import('./LocationMap'))
 
 export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const isProfessional = kind === 'professionals'
@@ -17,10 +22,16 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const [editing, setEditing] = useState<Entry | null>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const visible = entries.filter(entry => matches(search, entry.name, '#' + entry.id, entry.phone,
+  const [alternate, setAlternate] = useState(isProfessional)
+  const [role, setRole] = useState('')
+  const [busy, setBusy] = useState(false)
+  const reference = entries.find(site => site.latitude != null && site.longitude != null)
+  const roles = [...new Set(entries.map(entry => entry.role).filter((role): role is string => !!role))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const visible = entries.filter(entry => (!role || role === entry.role) && matches(search, entry.name, '#' + entry.id, entry.phone,
     entry.phone?.replace(/\D/g, ''), entry.role, entry.address))
 
   function showForm(entry: Entry | null) {
+    setBusy(false)
     setEditing(entry)
     setError('')
     setNotice('')
@@ -39,7 +50,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving) return
+    if (saving || busy) return
     setNotice('')
     setError('')
     const form = event.currentTarget
@@ -51,10 +62,11 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
       const response = await fetch('/api/catalog/' + kind + (editing ? '/' + editing.id : ''), {
         method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: value('name'), ...(isProfessional
-          ? { phone: value('phone'), role: value('role') }
+          ? { phone: value('phone'), role: value('role'), photo: fields.has('photo') ? value('photo') : undefined }
           : {
             address: value('address'), late_minutes: Number(value('late_minutes')), absence_minutes: Number(value('absence_minutes')),
-            ...(fields.has('geo') ? { latitude: Number(value('latitude')), longitude: Number(value('longitude')), radius_m: Number(value('radius_m')) }
+            ...(fields.has('pin') ? { latitude: Number(value('latitude')), longitude: Number(value('longitude')),
+              ...(fields.has('geo') ? { radius_m: Number(value('radius_m')) } : { map_only: true }) }
               : { clear_geofence: true }),
           }) }),
       })
@@ -64,6 +76,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
       setNotice('Cadastro de ' + entry.name + (editing ? ' atualizado.' : ' salvo.'))
       setOpen(false)
       setSearch('')
+      setRole('')
       setRevision(n => n + 1)
     } catch { setError('Falha ao salvar. Confira a lista antes de tentar novamente.') }
     finally { setSaving(false) }
@@ -81,6 +94,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     {canEdit && open && <FormDialog title={(editing ? 'Editar ' : 'Novo ') + noun} saving={saving} onClose={() => setOpen(false)}>
       <form onSubmit={submit}>
+        {isProfessional && <PhotoPicker entry={editing} disabled={saving} onBusy={setBusy} />}
         <label><span>{isProfessional ? 'Nome do profissional' : 'Nome do local'} <b className="required" aria-hidden="true">*</b></span>
           <input required name="name" defaultValue={editing?.name} disabled={saving} />
         </label>
@@ -89,18 +103,29 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
             <small>Usado para pedir a confirmação do plantão pelo WhatsApp.</small></label>
           <label>Função<input name="role" placeholder="Ex.: Técnico de enfermagem" defaultValue={editing?.role} disabled={saving} /></label>
         </> : <label>Endereço<input name="address" defaultValue={editing?.address} disabled={saving} /></label>}
-        {!isProfessional && <LocationSettings entry={editing} saving={saving} />}
+        {!isProfessional && <LocationSettings startPin={alternate} entry={editing} reference={reference}
+          saving={saving} busy={busy} onBusy={setBusy} />}
         {error && <Message appearance="danger" role="alert">{error}</Message>}
         <div className="actions dialog-footer">
           <button type="button" className="subtle" disabled={saving} onClick={() => setOpen(false)}>Cancelar</button>
-          <button className="primary" disabled={saving}>{saving ? 'Salvando…' : editing ? 'Salvar alterações' : 'Cadastrar'}</button>
+          <button className="primary" disabled={saving || busy}>{saving ? 'Salvando…' : editing ? 'Salvar alterações' : 'Cadastrar'}</button>
         </div>
       </form>
     </FormDialog>}
-    <section className="card" aria-label="Cadastros">
+    <section className={'card catalog' + (isProfessional && alternate ? ' grid-view' : '')} aria-label="Cadastros">
       <div className="card-header"><h2>{isProfessional ? 'Equipe' : 'Locais cadastrados'}</h2>
         {!loading && !loadError && <span className="badge" aria-live="polite">{visible.length}</span>}
+        {isProfessional && roles.length > 0 && <Choice aria-label="Filtrar por função" value={role} onChange={setRole}>
+          <option value="">Todas as funções</option>
+          {roles.map(r => <option key={r} value={r}>{r}</option>)}
+        </Choice>}
         <SearchField placeholder={isProfessional ? 'Buscar profissional' : 'Buscar local ou endereço'} value={search} onChange={setSearch} />
+        {(isProfessional || canEdit) && <div className="switcher catalog-views" role="group" aria-label="Visualização">
+          <button aria-pressed={!alternate} onClick={() => setAlternate(false)}><Icon name="list" size={17} />Lista</button>
+          <button aria-pressed={alternate} onClick={() => setAlternate(true)}>
+            {isProfessional ? <Grid01 width={17} height={17} /> : <Map01 width={17} height={17} />}{isProfessional ? 'Cards' : 'Mapa'}
+          </button>
+        </div>}
       </div>
       {loading ? <Loading>Carregando cadastros…</Loading> : loadError ?
         <EmptyState icon="danger" title="Não foi possível carregar os cadastros" role="alert">
@@ -109,13 +134,17 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
         : entries.length === 0 ? <EmptyState icon={isProfessional ? 'people' : 'location'} title={isProfessional ? 'Nenhum profissional cadastrado' : 'Nenhum local cadastrado'}>
             {canEdit && <button onClick={() => showForm(null)}><Icon name="plus" />Cadastrar {noun}</button>}
           </EmptyState>
-        : !visible.length ? <NoResults clear={() => setSearch('')} />
+        : !visible.length ? <NoResults clear={() => { setSearch(''); setRole('') }} />
+        : alternate && isProfessional ? <ProfessionalCards entries={visible} onEdit={canEdit ? showForm : undefined} />
+        : alternate && canEdit ? <Suspense fallback={<Loading>Carregando mapa…</Loading>}>
+            <LocationMap entries={visible} onEdit={showForm} />
+          </Suspense>
         : <div className="table-scroll directory"><table><thead><tr><th>Nome</th>{isProfessional ? <><th>Telefone</th><th>Função</th></> : <th>Endereço</th>}<th>Código</th>{canEdit && <th><span className="visually-hidden">Ações</span></th>}</tr></thead>
           <tbody>{visible.map(entry => <tr key={entry.id}>
-            <td><span className="person">{isProfessional ? <Avatar name={entry.name} /> : <span className="avatar avatar-square" aria-hidden="true"><Icon name="location" /></span>}{entry.name}</span></td>
+            <td><span className="person">{isProfessional ? <Avatar name={entry.name} photo={photoUrl(entry)} /> : <span className="avatar avatar-square" aria-hidden="true"><Icon name="location" /></span>}{entry.name}</span></td>
             {isProfessional ? <><td>{entry.phone || <span className="blank">—</span>}</td><td>{entry.role || <span className="blank">—</span>}</td></> : <td>
               {entry.address || <span className="blank">—</span>}<br />
-              <small>Alertas em {entry.late_minutes} e {entry.absence_minutes} min{entry.radius_m && ' · Raio de ' + entry.radius_m + ' m'}</small>
+              <small>Alertas em {entry.late_minutes} e {entry.absence_minutes} min{entry.radius_m ? ' · Raio de ' + entry.radius_m + ' m' : entry.latitude != null && ' · No mapa'}</small>
             </td>}
             <td><code>#{entry.id}</code></td>
             {canEdit && <td className="cell-action"><button className="subtle edit" disabled={saving} aria-label={`Editar ${entry.name}, código ${entry.id}`}

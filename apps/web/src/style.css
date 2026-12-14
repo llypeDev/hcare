@@ -5,6 +5,8 @@
 @import './auth.css' layer(components);
 @import './time.css' layer(components);
 @import './operations.css' layer(components);
+@import './controls.css';
+@import './catalog.css';
 
 @source './untitled';
 @source './ui.tsx';

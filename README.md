@@ -177,6 +177,10 @@ Com a API em execução, `GET /api/shifts/today` devolve uma lista JSON. Um banc
 
 Cadastre os nomes em **Profissionais** e **Locais de atendimento**. Em **Plantões de hoje → Novo plantão**, selecione os cadastros, informe início e término e clique em **Salvar plantão**. Para um turno que atravessa a meia-noite, use a data do dia seguinte no término. O painel confirma o cadastro e atualiza a escala de hoje. Plantões futuros aparecem na lista quando o dia correspondente chegar.
 
+Em **Profissionais**, alterne entre **Lista** e **Cards**. Ao criar ou editar um profissional, a coordenação pode enviar uma foto JPEG, PNG ou WebP de até 10 MB. O navegador recorta a imagem em um quadrado e a reduz antes do envio, e a API guarda apenas o JPEG resultante. Sem foto, o card mostra as iniciais.
+
+Em **Locais de atendimento**, a visualização **Mapa** mostra os locais que têm marcador. Use **Marcar no mapa** ou **Editar** para posicionar um local com um clique no mapa. O marcador não ativa a conferência de ponto, que continua dependendo do raio informado. O mapa carrega imagens de `tile.openstreetmap.org`, então o navegador precisa de acesso a esse endereço. Sem ele, a lista continua disponível.
+
 Na tela **Plantões de hoje**, selecione um dos totais para filtrar os plantões por situação ou busque por profissional e local. Na **Linha do tempo**, o traço vertical marca a hora de São Paulo. No computador, passe o cursor sobre os horários no cabeçalho da tabela ou use as setas do teclado com a régua em foco para consultar quantos dos plantões exibidos cobrem aquele horário. As situações são calculadas pelos horários da escala e não comprovam presença.
 
 Na **Escala semanal**, a coordenação pode usar o **+** de uma célula vazia para preencher o profissional e o dia. Depois de informar o início, os atalhos de **6h**, **12h** ou **24h** calculam o término, inclusive no dia seguinte. Confira os horários antes de salvar.

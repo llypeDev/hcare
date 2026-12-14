@@ -1,3 +1,4 @@
+import { Choice } from './Choice'
 import { useEffect, useState, type FormEvent } from 'react'
 import { roleLabels, useSession, type Role } from './auth'
 import { loadCatalog, type Entry } from './catalog'
@@ -100,16 +101,16 @@ export function UsersPage() {
           <small>Letras sem acento, números, ponto, hífen ou sublinhado.</small></label>}
         <label><span>Nome <b className="required" aria-hidden="true">*</b></span>
           <input name="name" required defaultValue={editing?.name} disabled={saving} /></label>
-        <label>Perfil<select name="role" value={role} onChange={e => setRole(e.target.value as Role)} disabled={saving || own}>
+        <label>Perfil<Choice name="role" value={role} onChange={v => setRole(v as Role)} disabled={saving || own}>
           <option value="coordenacao">Coordenação: consulta e altera</option>
           <option value="dp">DP: somente consulta</option>
           <option value="profissional">Profissional: meu ponto</option>
-        </select></label>
+        </Choice></label>
         {role === 'profissional' && <label>Profissional vinculado
-          <select key={people ? 'ready' : 'loading'} required name="professional_id" defaultValue={editing?.professional_id ?? ''} disabled={saving}>
+          <Choice key={people ? 'ready' : 'loading'} required icon="user" name="professional_id" defaultValue={editing?.professional_id ?? ''} disabled={saving}>
             <option value="" disabled>{!people ? 'Carregando…' : people.length ? 'Selecionar profissional' : 'Cadastre um profissional primeiro'}</option>
             {people?.map(p => <option value={p.id} key={p.id}>{p.name} · #{p.id}</option>)}
-          </select>
+          </Choice>
           <small>Este login terá acesso apenas aos plantões e ao ponto do profissional escolhido.</small>
         </label>}
         <label><span>{editing ? 'Nova senha' : 'Senha'} {!editing && <b className="required" aria-hidden="true">*</b>}</span>

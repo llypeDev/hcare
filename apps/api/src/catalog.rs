@@ -1,8 +1,11 @@
 use axum::{
     Extension, Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{StatusCode, header},
+    response::IntoResponse,
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
+use image::{ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
@@ -17,6 +20,9 @@ pub enum Catalog {
 pub struct Entry {
     id: i32,
     name: String,
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    photo_version: Option<i32>,
     #[sqlx(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     phone: Option<String>,
@@ -45,6 +51,10 @@ pub struct Entry {
 
 #[derive(Deserialize)]
 pub struct NewEntry {
+    // None keeps the current picture. An empty string explicitly removes it.
+    photo: Option<String>,
+    #[serde(default)]
+    map_only: bool,
     name: String,
     phone: Option<String>,
     role: Option<String>,
@@ -58,6 +68,45 @@ pub struct NewEntry {
     clear_geofence: bool,
 }
 
+pub async fn photo(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let bytes: Vec<u8> =
+        sqlx::query_scalar("SELECT photo FROM professionals WHERE id=$1 AND photo IS NOT NULL")
+            .bind(id)
+            .fetch_optional(&pool)
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            .ok_or(StatusCode::NOT_FOUND)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        bytes,
+    ))
+}
+
+fn validate_photo(data: String) -> Option<Vec<u8>> {
+    if data.len() > 700_000 {
+        return None;
+    }
+    let jpeg = STANDARD.decode(data).ok()?;
+    let mut reader = ImageReader::with_format(std::io::Cursor::new(jpeg), ImageFormat::Jpeg);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(512);
+    limits.max_image_height = Some(512);
+    reader.limits(limits);
+    let pixels = reader.decode().ok()?.to_rgb8();
+    let mut bytes = Vec::new();
+    JpegEncoder::new_with_quality(&mut bytes, 90)
+        .encode_image(&pixels)
+        .ok()?;
+    (bytes.len() <= 524288).then_some(bytes)
+}
+
 pub async fn list(
     State(pool): State<PgPool>,
     Extension(user): Extension<crate::auth::CurrentUser>,
@@ -65,7 +114,7 @@ pub async fn list(
 ) -> Result<Json<Vec<Entry>>, StatusCode> {
     let query = match kind {
         Catalog::Professionals => {
-            "SELECT id, name, phone, role FROM professionals ORDER BY lower(name), id"
+            "SELECT id, name, phone, role, CASE WHEN photo IS NOT NULL THEN photo_version END AS photo_version FROM professionals ORDER BY lower(name), id"
         }
         Catalog::Locations if user.role == "coordenacao" => {
             "SELECT id,name,address,latitude,longitude,radius_m,late_minutes,absence_minutes
@@ -119,15 +168,23 @@ async fn save(
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Informe um nome."));
     }
     let change_geo = input.clear_geofence
+        || input.map_only
         || input.latitude.is_some()
         || input.longitude.is_some()
         || input.radius_m.is_some();
     if matches!(kind, Catalog::Locations) {
         if change_geo
             && !match (input.latitude, input.longitude, input.radius_m) {
-                (None, None, None) => input.clear_geofence,
+                (None, None, None) => input.clear_geofence && !input.map_only,
+                (Some(lat), Some(lon), None) => {
+                    input.map_only
+                        && !input.clear_geofence
+                        && (-90.0..=90.0).contains(&lat)
+                        && (-180.0..=180.0).contains(&lon)
+                }
                 (Some(lat), Some(lon), Some(radius)) => {
                     !input.clear_geofence
+                        && !input.map_only
                         && (-90.0..=90.0).contains(&lat)
                         && (-180.0..=180.0).contains(&lon)
                         && (1..=10000).contains(&radius)
@@ -151,12 +208,29 @@ async fn save(
             }
         }
     }
+    let update_photo = input.photo.is_some();
+    let photo = match input.photo {
+        Some(data) if !data.is_empty() && matches!(kind, Catalog::Professionals) => {
+            let bytes = tokio::task::spawn_blocking(move || validate_photo(data))
+                .await
+                .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "Falha ao processar foto."))?
+                .ok_or((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "Foto inválida. Use uma imagem JPEG de até 512 × 512 pixels.",
+                ))?;
+            Some(bytes)
+        }
+        _ => None,
+    };
     let query = match (&kind, id) {
         (Catalog::Professionals, None) => {
-            "INSERT INTO professionals (name, phone, role) VALUES ($1,$2,$3) RETURNING id,name,phone,role"
+            "INSERT INTO professionals (name,phone,role,photo) VALUES ($1,$2,$3,$4) RETURNING id,name,phone,role,CASE WHEN photo IS NOT NULL THEN photo_version END AS photo_version"
         }
         (Catalog::Professionals, Some(_)) => {
-            "UPDATE professionals SET name=$1, phone=$2, role=$3 WHERE id=$4 RETURNING id,name,phone,role"
+            "UPDATE professionals SET name=$1, phone=$2, role=$3,
+             photo=CASE WHEN $5 THEN $4 ELSE photo END,
+             photo_version=photo_version+CASE WHEN $5 THEN 1 ELSE 0 END
+             WHERE id=$6 RETURNING id,name,phone,role,CASE WHEN photo IS NOT NULL THEN photo_version END AS photo_version"
         }
         (Catalog::Locations, None) => {
             "INSERT INTO locations (name,address,latitude,longitude,radius_m,late_minutes,absence_minutes)
@@ -176,9 +250,17 @@ async fn save(
     };
     let statement = sqlx::query_as(query).bind(name);
     let mut statement = match kind {
-        Catalog::Professionals => statement
-            .bind(optional_text(&input.phone))
-            .bind(optional_text(&input.role)),
+        Catalog::Professionals => {
+            let statement = statement
+                .bind(optional_text(&input.phone))
+                .bind(optional_text(&input.role))
+                .bind(photo);
+            if id.is_some() {
+                statement.bind(update_photo)
+            } else {
+                statement
+            }
+        }
         Catalog::Locations => {
             let statement = statement
                 .bind(optional_text(&input.address))

@@ -1,3 +1,4 @@
+import { Choice } from './Choice'
 import { useState } from 'react'
 import { exportCSV } from './csv'
 import { LocationField, OperationForm } from './OperationForm'
@@ -55,8 +56,8 @@ function StockForm({ action, close, done }: { action: Action, close: () => void,
         name: data.get('name'), unit: data.get('unit'), initial: Number(data.get('initial')), minimum: Number(data.get('minimum')),
       })}>
       <label>Nome do material<input name="name" required maxLength={120} placeholder="Ex. Luvas tamanho M" /></label>
-      <label>Unidade de controle<select name="unit">{Object.entries(units).map(([key, name]) =>
-        <option value={key} key={key}>{name} ({key})</option>)}</select></label>
+      <label>Unidade de controle<Choice name="unit">{Object.entries(units).map(([key, name]) =>
+        <option value={key} key={key}>{name} ({key})</option>)}</Choice></label>
       <div className="op-pair">
         <label>Saldo inicial<input {...quantity} name="initial" defaultValue={0} /></label>
         <label>Estoque mínimo<input {...quantity} name="minimum" defaultValue={0} /></label>
@@ -75,9 +76,9 @@ function StockForm({ action, close, done }: { action: Action, close: () => void,
       location_id: Number(data.get('location_id')) || null })}>
     <div className="summary-box"><strong>{item.name}</strong><span>Saldo atual de {count(item.balance, item.unit)}</span></div>
     <div className="op-pair">
-      <label>Movimento<select value={direction} onChange={e => setDirection(e.target.value)}>
+      <label>Movimento<Choice value={direction} onChange={v => setDirection(v)}>
         <option value="in">Entrada</option><option value="out" disabled={!item.balance}>Saída</option>
-      </select></label>
+      </Choice></label>
       <label>Quantidade ({item.unit})<input {...quantity} min={1} max={incoming ? quantity.max - item.balance : item.balance}
         value={amount} onChange={e => setAmount(e.target.value)} /></label>
     </div>
@@ -109,10 +110,10 @@ export function StockPage() {
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     <section className="card">
       <div className="card-header op-tools">
-        <select aria-label="Situação do estoque" value={filter} onChange={e => setFilter(e.target.value)}>
+        <Choice aria-label="Situação do estoque" value={filter} onChange={v => setFilter(v)}>
           <option value="">Todos os materiais</option>
           <option value="low">Precisam de reposição</option><option value="empty">Sem estoque</option>
-        </select>
+        </Choice>
         <button className="square" onClick={refresh} aria-label="Atualizar estoque"><Icon name="refresh" /></button>
         <ExportButton disabled={!visible?.length} onPress={() => download(visible ?? [])} />
         <SearchField placeholder="Nome, unidade ou nº do material" value={search} onChange={setSearch} />

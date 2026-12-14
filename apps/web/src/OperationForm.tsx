@@ -1,3 +1,4 @@
+import { Choice } from './Choice'
 import { Button } from '@/components/base/buttons/button'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FormDialog, Message } from './ui'
@@ -7,10 +8,10 @@ import type { Entry } from './catalog'
 export function LocationField() {
   const { rows, error } = useReport<Entry>('/api/catalog/locations')
   return <label>Local de atendimento (opcional)
-    <select name="location_id" defaultValue="">
+    <Choice icon="location" name="location_id" defaultValue="">
       <option value="">{!rows && !error ? 'Carregando…' : 'Sem vínculo'}</option>
       {rows?.map(l => <option key={l.id} value={l.id}>{l.name} · #{l.id}</option>)}
-    </select>
+    </Choice>
     {error && <small>Não foi possível carregar os locais. Reabra para tentar novamente.</small>}
   </label>
 }

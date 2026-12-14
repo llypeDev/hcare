@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AlertCircle, AlertTriangle, ArrowRight, Calendar, CalendarCheck01, CalendarDate, CheckCircle,
   ChevronDown, ChevronLeft, ChevronRight, Clock, Copy01, Cube01, DotsVertical, Download01, Edit03, Home03,
@@ -42,7 +42,9 @@ export function Lozenge({ appearance = 'neutral', title, children }: { appearanc
 const avatarTones = ['blue', 'teal', 'purple', 'orange', 'magenta', 'green']
 
 /** Without a seed, the colour comes from the name, so the same person keeps the same colour on every screen. */
-export function Avatar({ name, seed = Array.from(name).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) }: { name: string, seed?: number }) {
+export function Avatar({ name, photo, seed = Array.from(name).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) }: { name: string, photo?: string, seed?: number }) {
+  const [broken, setBroken] = useState<string>()
+  if (photo && photo !== broken) return <img className="avatar" src={photo} alt="" loading="lazy" onError={() => setBroken(photo)} />
   const words = name.trim().split(/\s+/)
   const initials = ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
   return <span className={'avatar avatar-' + avatarTones[Math.abs(seed) % avatarTones.length]} aria-hidden="true">{initials || '?'}</span>
@@ -122,7 +124,7 @@ export function FormDialog({ title, saving, onClose, children }: {
   useEffect(() => {
     const element = dialog.current!
     element.showModal()
-    element.querySelector<HTMLElement>('input:not(:disabled)')?.focus()
+    element.querySelector<HTMLElement>('input:not(:disabled, [hidden], [type=hidden])')?.focus()
     return () => element.close()
   }, [])
   return <dialog ref={dialog} className="form-dialog" aria-labelledby="form-title"
@@ -131,5 +133,6 @@ export function FormDialog({ title, saving, onClose, children }: {
       <button type="button" className="subtle square" aria-label="Fechar" disabled={saving} onClick={onClose}><Icon name="close" size={23} /></button>
     </div>
     {children}
+    <div className="dialog-popovers" />
   </dialog>
 }

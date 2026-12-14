@@ -1,3 +1,5 @@
+import { Choice } from './Choice'
+import { DateControl, MonthControl } from './DateControl'
 import { useState } from 'react'
 import { exportCSV } from './csv'
 import { BillingIntegration, invoiceLabels, bankLabels } from './BillingIntegration'
@@ -55,7 +57,7 @@ function ChargeForm({ action, month, sandbox, close, done }: {
       <LocationField />
       <div className="op-pair">
         <label>Valor (R$)<input name="amount" inputMode="decimal" required placeholder="0,00" maxLength={14} /></label>
-        <label>Vencimento<input type="date" required value={due} onChange={e => setDue(e.target.value)} /></label>
+        <label>Vencimento<DateControl label="Vencimento" required value={due} onChange={v => setDue(v)} /></label>
       </div>
       <small>Registro interno. Nenhum documento fiscal ou link de pagamento será emitido.</small>
     </OperationForm>
@@ -71,7 +73,7 @@ function ChargeForm({ action, month, sandbox, close, done }: {
       : { action: 'cancel', reason: data.get('reason') }}>
     <div className="summary-box"><strong>#{charge.id} · {charge.payer}</strong>
       <span>{charge.description}</span><span>{money(charge.cents)} · Vencimento em {day(charge.due_on)}</span></div>
-    {receive ? <label>Data do recebimento<input type="date" required name="received_on" defaultValue={today()} max={today()} /></label>
+    {receive ? <label>Data do recebimento<DateControl label="Data do recebimento" required name="received_on" defaultValue={today()} max={today()} /></label>
       : <label>Motivo do cancelamento<input required maxLength={180} name="reason" /></label>}
     <small>{receive ? 'Confirme somente se o valor integral foi recebido.' : 'A cobrança continuará visível no histórico.'} Esta ação encerra o lançamento e não pode ser desfeita.</small>
   </OperationForm>
@@ -106,15 +108,15 @@ export function BillingPage() {
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     <section className="card">
       <div className="card-header op-tools">
-        <input type="month" aria-label="Mês de vencimento" value={month} onChange={e => {
-          if (e.target.value) { setMonth(e.target.value); setNotice(''); clear() }
+        <MonthControl label="Mês de vencimento" value={month} onChange={v => {
+          if (v) { setMonth(v); setNotice(''); clear() }
         }} />
         <button className="square" onClick={refresh} aria-label="Atualizar cobranças"><Icon name="refresh" /></button>
-        <select aria-label="Situação da cobrança" value={status} onChange={e => setStatus(e.target.value)}>
+        <Choice aria-label="Situação da cobrança" value={status} onChange={v => setStatus(v)}>
           <option value="">Todas as situações</option>
           <option value="review">Conferir baixa</option>
           {Object.entries(labels).map(([key, value]) => <option value={key} key={key}>{value}</option>)}
-        </select>
+        </Choice>
         <ExportButton disabled={!visible?.length} onPress={() => download(month, visible ?? [])} />
         <SearchField placeholder="Pagador, descrição, local ou nº" value={search} onChange={setSearch} />
       </div>

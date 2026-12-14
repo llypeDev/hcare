@@ -1,3 +1,4 @@
+import { Choice } from './Choice'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useCanEdit } from './auth'
 import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches } from './ui'
@@ -82,10 +83,10 @@ function AssignDialog({ shift, close, saved }: {
             onChange={e => { setSameRole(e.target.checked); setSelection('') }} />Somente a mesma função</label>}
           <SearchField placeholder="Buscar por nome, função ou número" value={query} onChange={v => { setQuery(v); setSelection('') }} />
           {choices?.length ? <label>Sem conflito na escala ({choices.length})
-            <select required value={selection} onChange={e => setSelection(e.target.value)}>
+            <Choice icon="user" required value={selection} onChange={v => setSelection(v)}>
               <option value="" disabled>Selecionar profissional</option>
               {choices.map(p => <option key={p.id} value={p.id}>{p.name} · {p.role || 'Sem função'} · #{p.id}</option>)}
-            </select>
+            </Choice>
           </label> : <p role="status">Nenhum resultado com os filtros atuais.</p>}
           <small>Verifique a função e a disponibilidade com o profissional. A troca altera apenas esta ocorrência inteira, sem registrar ponto nem enviar mensagem.</small>
         </fieldset>)}

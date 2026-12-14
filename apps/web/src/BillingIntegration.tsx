@@ -1,3 +1,4 @@
+import { DateControl } from './DateControl'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Charge } from './BillingPage'
 import { FormDialog, Loading, Lozenge, Message } from './ui'
@@ -122,7 +123,7 @@ export function BillingIntegration({ charge, close }: { charge: Charge, close: (
               <label>Nome do serviço<input required name="service_name" maxLength={160} defaultValue={doc?.service_name} /></label>
               <label>Descrição na nota<input required name="description" maxLength={1000} defaultValue={doc?.description ?? charge.description} /></label>
               <label>Observações<input required name="notes" maxLength={500} defaultValue={doc?.notes} /></label>
-              <label>Data de emissão<input required name="effective_date" type="date" defaultValue={doc?.effective_date ?? today()} /></label>
+              <label>Data de emissão<DateControl label="Data de emissão" required name="effective_date" defaultValue={doc?.effective_date ?? today()} /></label>
               <small>Use dados fictícios, sem informações clínicas. Salvar mantém o rascunho local.</small>
               <button className="primary">{saving ? 'Salvando…' : 'Salvar rascunho'}</button>
             </> : doc && <>
