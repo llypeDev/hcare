@@ -1,13 +1,14 @@
 /* Form controls follow the same tokens as the Untitled UI inputs. */
 .choice { position: relative; min-width: 0; max-width: 100%; font-size: 14px; font-weight: 400; }
 .choice > svg { position: absolute; z-index: 1; left: 12px; top: 11px; pointer-events: none; color: var(--muted); }
+.choice > .avatar { position: absolute; z-index: 1; left: 9px; top: 8px; pointer-events: none; width: 24px; height: 24px; font-size: 10px; }
 .choice .hc-select__control, .date-group, .month-trigger {
   display: flex; align-items: center; min-width: 0; min-height: 40px;
   padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
   background: white; color: var(--ink); font-size: 14px; font-weight: 400;
   box-shadow: var(--shadow); transition: box-shadow .15s, border-color .15s;
 }
-.choice > svg + div .hc-select__control { padding-left: 39px; }
+.choice > :is(svg, .avatar) + div .hc-select__control { padding-left: 41px; }
 .choice .hc-select__control { cursor: pointer; }
 .choice .hc-select__control--is-focused, .date-group:focus-within, .date-group[data-focus-within],
 .month-trigger[aria-expanded=true] { border-color: var(--brand); box-shadow: 0 0 0 3px var(--color-brand-100); outline: none; }
@@ -28,7 +29,10 @@
 .hc-select__menu-list .hc-select__option--is-selected { background: var(--tint); color: var(--brand-strong); font-weight: 600; }
 .hc-select__menu-list .hc-select__option--is-disabled { opacity: .5; cursor: not-allowed; }
 .hc-select__menu-notice { color: var(--muted); padding: 14px; }
-.choice-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.choice-row { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.choice-row > span:not(.avatar) { flex: 1; min-width: 0; }
+.choice-row .avatar { width: 32px; height: 32px; font-size: 12px; }
+.choice-row small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 2px; }
 .choice-row svg { flex: none; color: var(--brand); }
 .choice .hc-select__single-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .op-tools .choice, .alert-filter { min-width: min(194px, 100%); }

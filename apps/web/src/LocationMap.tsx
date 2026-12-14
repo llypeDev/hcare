@@ -32,9 +32,8 @@ export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
 
   useEffect(() => {
     const element = canvas.current!
-    const view = L.map(element, { scrollWheelZoom: false, attributionControl: false, minZoom: 2, maxZoom: 19 })
-    if (reference && hasPosition(reference)) view.setView([reference.latitude, reference.longitude], 13)
-    else view.setView([-14.2, -51.9], 4)
+    // A zoom transition can outlive the map when switching back to the list.
+    const view = L.map(element, { zoomAnimation: false, scrollWheelZoom: false, attributionControl: false, minZoom: 2, maxZoom: 19 })
     map.current = view
     L.control.attribution({ prefix: false }).addTo(view)
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -49,7 +48,7 @@ export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
     const observer = new ResizeObserver(() => view.invalidateSize())
     observer.observe(element)
     return () => { observer.disconnect(); view.remove(); map.current = null; prevBounds.current = '' }
-  }, [retry, reference])
+  }, [retry])
 
   useEffect(() => {
     const view = map.current!
@@ -73,10 +72,16 @@ export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
     }
     const target = pins.find(p => p.id === selected)
     const key = [reset, selected, bounds.isValid() ? bounds.toBBoxString() : ''].join(':')
-    if (key !== prevBounds.current && bounds.isValid()) {
-      if (target) {
+    if (key !== prevBounds.current) {
+      if (!bounds.isValid()) {
+        if (reference && hasPosition(reference)) view.setView([reference.latitude, reference.longitude], 13)
+        else view.setView([-14.2, -51.9], 4)
+      } else if (target) {
         if (!mapClick.current) view.setView([target.latitude, target.longitude], 16)
-      } else view.fitBounds(bounds, { padding: [38, 50], maxZoom: 15 })
+      } else {
+        // Keep the full pin above its anchor and clear of the top controls.
+        view.fitBounds(bounds, { paddingTopLeft: [40, 90], paddingBottomRight: [40, 26], maxZoom: 15 })
+      }
     }
     mapClick.current = false
     prevBounds.current = key

@@ -212,9 +212,13 @@ Com a API em execução, `GET /api/shifts/today` devolve uma lista JSON. Um banc
 
 Cadastre os nomes em **Profissionais** e **Locais de atendimento**. Em **Plantões de hoje → Novo plantão**, selecione os cadastros, informe início e término e clique em **Salvar plantão**. Para um turno que atravessa a meia-noite, use a data do dia seguinte no término. O painel confirma o cadastro e atualiza a escala de hoje. Plantões futuros aparecem na lista quando o dia correspondente chegar.
 
-Em **Profissionais**, alterne entre **Lista** e **Cards**. Ao criar ou editar um profissional, a coordenação pode enviar uma foto JPEG, PNG ou WebP de até 10 MB. O navegador recorta a imagem em um quadrado e a reduz antes do envio, e a API guarda apenas o JPEG resultante. Sem foto, o card mostra as iniciais.
+Em **Profissionais**, alterne entre **Lista** e **Cards** ou filtre a equipe por função. Quem tem permissão de edição pode adicionar, trocar ou remover a foto no cadastro. O navegador aceita JPEG, PNG ou WebP de até 10 MB, recorta a imagem em um quadrado e a reduz antes do envio. A API guarda apenas o JPEG resultante. Sem foto, o card mostra as iniciais.
 
-Em **Locais de atendimento**, a visualização **Mapa** mostra os locais que têm marcador. Use **Marcar no mapa** ou **Editar** para posicionar um local com um clique no mapa. O marcador não ativa a conferência de ponto, que continua dependendo do raio informado. O mapa carrega imagens de `tile.openstreetmap.org`, então o navegador precisa de acesso a esse endereço. Sem ele, a lista continua disponível.
+Nos filtros da **Escala semanal** e no formulário de **Novo plantão**, busque profissionais por nome ou função e locais por nome ou trecho do endereço, quando disponível. A foto ajuda a identificar o profissional na lista de opções e na escala. Para selecionar a data, digite dia, mês e ano ou abra o calendário pelo ícone.
+
+[Cards da equipe](docs/previas/profissionais.png) · [Busca de profissionais](docs/previas/filtro-profissionais.png) · [Busca de locais](docs/previas/filtro-locais.png) · [Calendário](docs/previas/calendario-plantao.png) · [Calendário no celular](docs/previas/calendario-celular.png)
+
+Em **Locais de atendimento**, quem tem permissão de edição começa na visualização [**Mapa**](docs/previas/mapa-locais.png). Selecione um nome para aproximar o mapa ou use **Ver todos** para enquadrar os marcadores. Use **Marcar no mapa** ou **Editar** para posicionar um local com um clique. A conferência de ponto é opcional e depende da configuração do raio. O mapa carrega imagens de `tile.openstreetmap.org`, então o navegador precisa de acesso a esse endereço. A lista fica disponível também para quem tem acesso de leitura.
 
 No formulário do local, informe o **CEP** e, se quiser, o **Número** e use **Buscar CEP**. O painel consulta o ViaCEP (`viacep.com.br`), preenche o campo **Endereço** com rua, bairro, cidade e UF e posiciona o marcador no trecho da rua com o CEP mais próximo. O CEP e o número não são campos separados no cadastro: ficam gravados dentro do texto do endereço.
 

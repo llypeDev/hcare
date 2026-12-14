@@ -259,13 +259,11 @@ export function ShiftForm({ initial, defaults, onClose, onSaved }: Props) {
           </Choice>
         </label>}
         {future && <small>Todos os plantões que ainda não começaram receberão o profissional, o local e os horários abaixo. Mudar a data desloca as ocorrências pelo mesmo número de dias.</small>}
-        <label>Profissional<Choice disabled={saving || !catalogs} autoFocus onChange={resetWarnings} icon="user" name="professional_id" required defaultValue={initial?.professional_id ?? defaults?.professional ?? ''}>
+        <label>Profissional<Choice disabled={saving || !catalogs} autoFocus onChange={resetWarnings} entries={catalogs?.professionals} icon="user" name="professional_id" required defaultValue={initial?.professional_id ?? defaults?.professional ?? ''}>
           <option value="" disabled>Selecionar profissional</option>
-          {catalogs?.professionals.map(p => <option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}
         </Choice></label>
-        <label>Local de atendimento<Choice disabled={saving || !catalogs} onChange={resetWarnings} icon="location" name="location_id" required defaultValue={initial?.location_id ?? defaults?.location ?? ''}>
+        <label>Local de atendimento<Choice disabled={saving || !catalogs} onChange={resetWarnings} entries={catalogs?.locations} icon="location" name="location_id" required defaultValue={initial?.location_id ?? defaults?.location ?? ''}>
           <option value="" disabled>Selecionar local</option>
-          {catalogs?.locations.map(l => <option key={l.id} value={l.id}>{l.name} · #{l.id}</option>)}
         </Choice></label>
         <div className="time-fields">
           <label>Data de início<DateControl label="Data de início" name="start_date" disabled={saving || !catalogs} value={startDate} required onChange={date => {

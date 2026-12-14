@@ -38,7 +38,7 @@
 .placement .map-canvas { cursor: crosshair; }
 .map-canvas .site-pin { color: var(--brand); filter: drop-shadow(0 2px 3px #10182845); }
 .map-canvas .site-pin.selected { color: var(--color-brand-900); }
-.map-canvas .leaflet-tooltip { font: 600 13px/1.4 var(--font-body); max-width: 200px; padding: 7px 10px; white-space: normal; overflow-wrap: anywhere; border: 0; border-radius: 8px; color: var(--ink); }
+.map-canvas .leaflet-tooltip { font: 600 13px/1.4 var(--font-body); width: max-content; max-width: min(200px, 70vw); padding: 7px 10px; white-space: normal; overflow-wrap: anywhere; border: 0; border-radius: 8px; color: var(--ink); }
 .map-frame .fit-sites, .map-error { position: absolute; z-index: 1000; right: 12px; top: 12px; min-height: 34px; font-size: 13px; }
 .map-error { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; top: auto; bottom: 25px; left: 12px; padding: 6px; background: white; border-radius: 8px; }
 .map-error button { padding: 4px 8px; min-height: 28px; font-size: 12px; }

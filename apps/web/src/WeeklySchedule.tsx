@@ -1,6 +1,6 @@
 import { Choice } from './Choice'
 import { useEffect, useState } from 'react'
-import { loadCatalog, type Entry } from './catalog'
+import { loadCatalog, photoUrl, type Entry } from './catalog'
 import { useCanEdit } from './auth'
 import { ShiftForm, type EditableShift, type NewShift } from './ShiftForm'
 import { confirmationBadges, confirmationLabels } from './WhatsAppConfirmation'
@@ -71,9 +71,9 @@ function groupWeek(bookings: Booking[], dates: string[]) {
   return Array.from(people.values())
 }
 
-function WeekGrid({ start, query, revision, filtered, selected, setSelected, onEdit, onAdd }: {
+function WeekGrid({ start, query, revision, professionals, filtered, selected, setSelected, onEdit, onAdd }: {
   selected: string, setSelected: (day: string) => void,
-  start: string, query: string, revision: number, filtered: boolean,
+  start: string, query: string, revision: number, filtered: boolean, professionals?: Entry[],
   onEdit: (shift: EditableShift) => void, onAdd: (day: string, professional: number) => void
 }) {
   const today = todayInSaoPaulo()
@@ -109,6 +109,7 @@ function WeekGrid({ start, query, revision, filtered, selected, setSelected, onE
     : <EmptyState icon="people" title="Nenhum profissional cadastrado" role="status"><p>Cadastre os profissionais para montar a escala.</p></EmptyState>}</section>
 
   const people = groupWeek(bookings, dates)
+  const photos = new Map(professionals?.map(p => [p.id, photoUrl(p)]))
   const total = bookings.filter(b => b.id !== null).length
   return <section className="card">
     <div className="card-header"><h2>Escala por profissional</h2><span className="badge">{total}</span>
@@ -126,7 +127,7 @@ function WeekGrid({ start, query, revision, filtered, selected, setSelected, onE
         {day === today && <span className="visually-hidden"> (hoje)</span>}
       </th>)}</tr></thead>
       <tbody>{people.map(person => <tr key={person.id}>
-        <th scope="row"><span className="person"><Avatar name={person.name} /><span>{person.name}<small>#{person.id}</small></span></span></th>
+        <th scope="row"><span className="person"><Avatar name={person.name} photo={photos.get(person.id)} /><span>{person.name}<small>#{person.id}</small></span></span></th>
         {person.days.map((segments, i) => <td key={dates[i]} data-selected={selected === dates[i]} className={dates[i] === today ? 'is-today' : undefined}>{segments.length ? segments.map(s => {
           const badge = s.shift.confirmation_state && confirmationBadges[s.shift.confirmation_state]
           return <button type="button" className="week-shift" key={s.shift.id} onClick={() => onEdit(s.shift)} disabled={!canEdit}
@@ -202,13 +203,11 @@ export function WeeklySchedule() {
         </div>
       </div>
       <div className="week-filters">
-        <label><span className="visually-hidden">Profissional</span><Choice icon="user" value={professional} disabled={!catalogs} onChange={v => setProfessional(v)}>
+        <label><span className="visually-hidden">Profissional</span><Choice entries={catalogs?.professionals} icon="user" value={professional} disabled={!catalogs} onChange={v => setProfessional(v)}>
           <option value="">Todos os profissionais</option>
-          {catalogs?.professionals.map(p => <option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}
         </Choice></label>
-        <label><span className="visually-hidden">Local de atendimento</span><Choice icon="location" value={location} disabled={!catalogs} onChange={v => setLocation(v)}>
+        <label><span className="visually-hidden">Local de atendimento</span><Choice entries={catalogs?.locations} icon="location" value={location} disabled={!catalogs} onChange={v => setLocation(v)}>
           <option value="">Todos os locais</option>
-          {catalogs?.locations.map(l => <option key={l.id} value={l.id}>{l.name} · #{l.id}</option>)}
         </Choice></label>
         {(professional || location) && <button className="subtle" onClick={() => { setProfessional(''); setLocation('') }}><Icon name="close" size={16} />Limpar filtros</button>}
       </div>
@@ -217,7 +216,7 @@ export function WeeklySchedule() {
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     {editing && <ShiftForm initial={editing} onClose={closeEditor} onSaved={message => { setNotice(message); closeEditor() }} />}
     {creating && <ShiftForm defaults={{ ...creating, location: Number(location) || undefined }} onClose={() => setCreating(null)} onSaved={message => { setNotice(message); closeEditor() }} />}
-    <WeekGrid selected={selected} setSelected={setPickedDay} key={query} start={start} query={query} revision={revision} filtered={Boolean(professional || location)}
+    <WeekGrid professionals={catalogs?.professionals} selected={selected} setSelected={setPickedDay} key={query} start={start} query={query} revision={revision} filtered={Boolean(professional || location)}
       onAdd={(day, professional) => { setNotice(''); setCreating({ day, professional }) }}
       onEdit={shift => { setNotice(''); setEditing(shift) }} />
   </>
