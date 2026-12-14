@@ -54,7 +54,7 @@ function Moment({ value, today }: { value: string, today: string }) {
   return <span className="time">{time}{date !== today && <small> {date}</small>}</span>
 }
 
-export function Today({ openCoverage, openAlerts }: { openCoverage: () => void, openAlerts: () => void }) {
+export function Today({ openCoverage, openAlerts }: { openCoverage?: () => void, openAlerts?: () => void }) {
   const [shifts, setShifts] = useState<Shift[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [revision, setRevision] = useState(0)
@@ -67,7 +67,7 @@ export function Today({ openCoverage, openAlerts }: { openCoverage: () => void, 
   const [date, setDate] = useState(() => new Date())
   const [opening, setOpening] = useState<number | null>(null)
   const [editError, setEditError] = useState(false)
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit('escala')
   const today = date.toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: '2-digit' })
   const time = timeFormat.format(date)
   const now = minutes(time)
@@ -159,8 +159,8 @@ export function Today({ openCoverage, openAlerts }: { openCoverage: () => void, 
         </button>)}
     </div>
     <div className="daily-notices">
-      <AlertBanner key={revision} open={openAlerts} />
-      {ready && pending > 0 && <button className="coverage-alert" onClick={openCoverage}>
+      {openAlerts && <AlertBanner key={revision} open={openAlerts} />}
+      {ready && pending > 0 && openCoverage && <button className="coverage-alert" onClick={openCoverage}>
         <Icon name="warning" />
         <span>{pending === 1 ? '1 plantão de hoje precisa de cobertura' : pending + ' plantões de hoje precisam de cobertura'}</span>
         <strong>Ver coberturas <Icon name="arrow" size={17} /></strong>

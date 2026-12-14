@@ -79,7 +79,7 @@ function ReviewDialog({ item, close }: { item: Alert, close: (saved: boolean) =>
 }
 
 export function AttendanceAlerts() {
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit('ponto')
   const [selectedDay, setSelectedDay] = useState('')
   const date = selectedDay || today()
   const [query, setQuery] = useState('')

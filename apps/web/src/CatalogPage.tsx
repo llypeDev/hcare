@@ -11,7 +11,7 @@ const LocationMap = lazy(() => import('./LocationMap'))
 
 export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const isProfessional = kind === 'professionals'
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit(isProfessional ? 'profissionais' : 'locais')
   const [entries, setEntries] = useState<Entry[]>([])
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)

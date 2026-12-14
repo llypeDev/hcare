@@ -12,10 +12,10 @@ mod whatsapp;
 use operations::integration;
 
 use axum::{
-    Json, Router,
-    extract::State,
+    Extension, Json, Router,
+    extract::{Request, State},
     http::StatusCode,
-    middleware,
+    middleware::{self, Next},
     routing::{get, post, put},
 };
 use serde::Serialize;
@@ -83,6 +83,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = env::var("API_ADDR").unwrap_or_else(|_| "127.0.0.1:3001".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     whatsapp::notifications::start(pool.clone());
+    whatsapp::presence::start(pool.clone());
     println!("API disponível em http://{}", listener.local_addr()?);
     axum::serve(listener, app(pool)).await?;
     Ok(())
@@ -90,16 +91,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn app(pool: PgPool) -> Router {
     let session = || middleware::from_fn_with_state(pool.clone(), auth::require_session);
-    // Any signed-in profile.
+    // Reading needs the read level in one of the modules. Other methods need write.
+    let module = |modules: &'static [&'static str]| {
+        middleware::from_fn(
+            move |Extension(user): Extension<auth::CurrentUser>, request: Request, next: Next| {
+                auth::guard(modules, user, request, next)
+            },
+        )
+    };
+    // Any signed-in profile. The handlers tell workers from the administrative team.
     let account = Router::new()
         .route("/api/time", get(timekeeping::list))
         .route("/api/time/{id}/punch", post(timekeeping::punch))
         .route("/api/time/checks/{id}", post(geolocation::check))
         .route("/api/auth/me", get(auth::me))
-        .route("/api/auth/password", post(auth::change_password))
-        .route_layer(session());
-    // Coordination only, including the listing.
-    let coordination = Router::new()
+        .route("/api/auth/password", post(auth::change_password));
+    let billing = Router::new()
         .route("/api/billing", get(operations::billing::list).post(operations::billing::create))
         .route("/api/billing/{id}/close", post(operations::billing::close))
         .route("/api/billing/{id}/integration", get(integration::details))
@@ -107,33 +114,52 @@ fn app(pool: PgPool) -> Router {
         .route("/api/billing/{id}/invoice", put(integration::invoice::draft))
         .route("/api/billing/{id}/invoice/issue", post(integration::invoice::issue))
         .route("/api/billing/{id}/refresh", post(integration::refresh))
+        .route_layer(module(&["faturamento"]));
+    let stock = Router::new()
         .route("/api/stock", get(operations::stock::list).post(operations::stock::create))
         .route("/api/stock/{id}/movements", get(operations::stock::history).post(operations::stock::adjust))
+        .route_layer(module(&["estoque"]));
+    let messaging = Router::new()
         .route("/api/time/alerts/whatsapp", get(whatsapp::notifications::status).put(whatsapp::notifications::configure))
         .route("/api/whatsapp/session", get(whatsapp::overview).post(whatsapp::wppconnect::connect))
+        .route("/api/whatsapp/presence", get(whatsapp::presence::settings).put(whatsapp::presence::configure))
+        .route_layer(module(&["whatsapp"]));
+    let users = Router::new()
         .route("/api/users", get(auth::list_users).post(auth::create_user))
         .route("/api/users/{id}", put(auth::update_user))
-        .route_layer(middleware::from_fn(auth::editor_only))
-        .route_layer(session());
-    // Administrative profiles read. Writes need the coordination profile.
-    let protected = Router::new()
-        .route("/api/catalog/professionals/{id}/photo", get(catalog::photo))
+        .route("/api/users/{id}/access", put(auth::set_access))
+        .route_layer(module(&["usuarios"]));
+    let time = Router::new()
         .route("/api/time/{id}/manual", post(timekeeping::manual))
         .route("/api/time/alerts", get(alerts::list))
         .route("/api/time/alerts/{id}/review", post(alerts::review))
         .route("/api/time/periods/{id}/void", post(timekeeping::void_period))
         .route("/api/payroll", get(timekeeping::payroll))
+        .route("/api/presence", get(whatsapp::presence::list))
+        .route("/api/presence/{id}/photo", get(whatsapp::presence::photo))
+        .route("/api/presence/{id}/decision", post(whatsapp::presence::decide))
+        .route("/api/shifts/{id}/presence", post(whatsapp::presence::request))
+        .route_layer(module(&["ponto"]));
+    let catalogs = Router::new()
+        .route("/api/catalog/professionals/{id}/photo", get(catalog::photo))
         .route(
             "/api/catalog/{kind}",
             get(catalog::list).post(catalog::create),
         )
         .route("/api/catalog/{kind}/{id}", put(catalog::update))
-        .route("/api/shifts", post(create_shift::create))
+        .route_layer(middleware::from_fn(auth::catalog_guard));
+    let coverage = Router::new()
         .route("/api/coverage", get(coverage::list))
         .route("/api/coverage/history", get(coverage::history))
-        .route("/api/coverage/{id}", put(coverage::manual))
         .route("/api/coverage/{id}/candidates", get(coverage::candidates))
         .route("/api/coverage/{id}/assign", post(coverage::assign))
+        .route_layer(module(&["coberturas"]));
+    // The shift form also opens and closes a coverage request.
+    let coverage_request = Router::new()
+        .route("/api/coverage/{id}", put(coverage::manual))
+        .route_layer(module(&["escala", "coberturas"]));
+    let schedule = Router::new()
+        .route("/api/shifts", post(create_shift::create))
         .route("/api/shifts/{id}/confirmation", post(whatsapp::send))
         .route("/api/shifts/{id}/copies", post(create_shift::duplicate))
         .route(
@@ -146,7 +172,17 @@ fn app(pool: PgPool) -> Router {
         )
         .route("/api/shifts/today", get(today))
         .route("/api/shifts/week", get(week::list))
-        .route_layer(middleware::from_fn(auth::writes_need_editor))
+        .route_layer(module(&["escala"]));
+    let signed_in = account
+        .merge(billing)
+        .merge(stock)
+        .merge(messaging)
+        .merge(users)
+        .merge(time)
+        .merge(catalogs)
+        .merge(coverage)
+        .merge(coverage_request)
+        .merge(schedule)
         .route_layer(session());
     let router = Router::new()
         .route("/api/auth/login", post(auth::login))
@@ -157,9 +193,7 @@ fn app(pool: PgPool) -> Router {
         )
         .route("/webhooks/wppconnect/{token}", post(whatsapp::wppconnect::receive))
         .route("/webhooks/asaas", post(integration::webhook))
-        .merge(account)
-        .merge(coordination)
-        .merge(protected)
+        .merge(signed_in)
         .with_state(pool);
     // In production the API also serves the built panel, so one domain covers both.
     match env::var("STATIC_DIR") {

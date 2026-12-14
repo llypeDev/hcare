@@ -5,7 +5,22 @@ import { Button } from '@/components/base/buttons/button'
 import { Input } from '@/components/base/input/input'
 
 export type Role = 'coordenacao' | 'dp' | 'profissional'
-type User = { id: number, name: string, role: Role }
+export type Level = 'none' | 'read' | 'write'
+/** Areas of the panel. `readable` screens have a read-only mode. The API uses the same list. */
+export const modules = [
+  { id: 'escala', title: 'Escala', hint: 'Plantões de hoje e escala semanal', readable: true },
+  { id: 'coberturas', title: 'Coberturas', hint: 'Fila e histórico de coberturas', readable: true },
+  { id: 'ponto', title: 'Ponto e pré-folha', short: 'Ponto', hint: 'Marcações, alertas e pré-folha', readable: true },
+  { id: 'faturamento', title: 'Faturamento', hint: 'Cobranças, boletos e notas', readable: false },
+  { id: 'estoque', title: 'Estoque', hint: 'Itens e movimentações', readable: false },
+  { id: 'whatsapp', title: 'WhatsApp', hint: 'Conexão e avisos automáticos', readable: false },
+  { id: 'profissionais', title: 'Profissionais', hint: 'Cadastro, contatos e fotos', readable: true },
+  { id: 'locais', title: 'Locais de atendimento', short: 'Locais', hint: 'Endereços, mapa e conferência de ponto', readable: true },
+  { id: 'usuarios', title: 'Usuários e acessos', short: 'Usuários', hint: 'Logins, perfis e este painel', readable: false },
+] as const
+export type Module = typeof modules[number]['id']
+export type Access = Record<Module, Level>
+type User = { id: number, name: string, role: Role, access: Access }
 export const roleLabels: Record<Role, string> = { coordenacao: 'Coordenação', dp: 'DP', profissional: 'Profissional' }
 
 const Session = createContext<{ user: User, logout: () => Promise<boolean> } | null>(null)
@@ -14,9 +29,13 @@ export function useSession() {
   return useContext(Session)
 }
 
-/** Only coordination edits administrative data. */
-export function useCanEdit() {
-  return useContext(Session)?.user.role === 'coordenacao'
+/** Level of the signed-in user in a module. The API enforces the same rule. */
+export function useAccess(module: Module): Level {
+  return useContext(Session)?.user.access[module] ?? 'none'
+}
+
+export function useCanEdit(module: Module) {
+  return useAccess(module) === 'write'
 }
 
 // Any API call answered with 401 means the session ended: go back to the login screen.
@@ -195,7 +214,7 @@ export function UserMenu() {
         <Icon name="dots" size={20} />
       </button>
       {open && <div className="profile-options card">
-        <p>{user.name}<small>{user.role === 'dp' ? 'DP · Somente consulta' : roleLabels[user.role]}</small></p>
+        <p>{user.name}<small>{roleLabels[user.role]}</small></p>
         <button className="subtle" onClick={() => {
           setChanged(false); setOpen(false); trigger.current?.focus(); setChanging(true)
         }}><Icon name="key" />Alterar senha</button>

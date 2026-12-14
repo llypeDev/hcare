@@ -126,7 +126,7 @@ function PunchControls({ shift, open, refresh }: { shift: WorkShift, open?: Peri
 }
 
 function Attendance({ worker }: { worker: boolean }) {
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit('ponto')
   const [day, setDay] = useState(today)
   const [search, setSearch] = useState('')
   const [edit, setEdit] = useState<Edit | null>(null)

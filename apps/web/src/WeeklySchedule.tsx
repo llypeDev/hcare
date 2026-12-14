@@ -78,7 +78,7 @@ function WeekGrid({ start, query, revision, filtered, selected, setSelected, onE
 }) {
   const today = todayInSaoPaulo()
   const dates = Array.from({ length: 7 }, (_, i) => moveDate(start, i))
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit('escala')
   const [bookings, setBookings] = useState<Booking[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -152,7 +152,7 @@ export function WeeklySchedule() {
   const [pickedDay, setPickedDay] = useState('')
   const [editing, setEditing] = useState<EditableShift | null>(null)
   const [creating, setCreating] = useState<NewShift | null>(null)
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit('escala')
   const [revision, setRevision] = useState(0)
   const [notice, setNotice] = useState('')
   // The grid keeps its rows on screen while it reloads after the editor closes.

@@ -12,7 +12,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use std::{env, io::BufRead, sync::OnceLock};
+use std::{collections::BTreeMap, env, io::BufRead, sync::OnceLock};
 
 const COOKIE: &str = "homecare_session";
 const SESSION_HOURS: i32 = 12;
@@ -25,11 +25,71 @@ const ROLES: [&str; 2] = [EDITOR, "dp"];
 
 type Error = (StatusCode, &'static str);
 
-#[derive(Clone, Serialize, sqlx::FromRow)]
+/// Areas of the panel. Each user has one level per module.
+pub const MODULES: [&str; 9] = [
+    "escala", "coberturas", "ponto", "faturamento", "estoque", "whatsapp",
+    "profissionais", "locais", "usuarios",
+];
+/// These screens have no read-only mode: the level is none or write.
+const NO_READ_MODE: [&str; 4] = ["faturamento", "estoque", "whatsapp", "usuarios"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    None,
+    Read,
+    Write,
+}
+
+pub type Access = BTreeMap<String, Level>;
+
+/// Profile defaults: coordination edits everything, DP reads the operation and
+/// workers only reach their own time records.
+fn default_access(role: &str) -> Access {
+    MODULES
+        .iter()
+        .map(|module| {
+            let level = match role {
+                EDITOR => Level::Write,
+                "dp" if !NO_READ_MODE.contains(module) => Level::Read,
+                _ => Level::None,
+            };
+            (module.to_string(), level)
+        })
+        .collect()
+}
+
+/// The stored JSON overrides the defaults of the profile, module by module.
+fn effective_access(role: &str, stored: Option<&str>) -> Access {
+    let mut access = default_access(role);
+    let custom = stored.and_then(|text| serde_json::from_str::<Access>(text).ok());
+    if let (Some(custom), true) = (custom, role != WORKER) {
+        for (module, level) in custom {
+            if let Some(slot) = access.get_mut(&module) {
+                *slot = level;
+            }
+        }
+    }
+    access
+}
+
+#[derive(Clone, Serialize)]
 pub struct CurrentUser {
     pub(crate) id: i32,
     name: String,
     pub(crate) role: String,
+    access: Access,
+}
+
+impl CurrentUser {
+    pub fn level(&self, module: &str) -> Level {
+        self.access.get(module).copied().unwrap_or(Level::None)
+    }
+
+    /// Highest level among the modules.
+    pub fn best(&self, modules: &[&str]) -> Level {
+        modules.iter().map(|module| self.level(module)).max().unwrap_or(Level::None)
+    }
 }
 
 fn db(error: sqlx::Error) -> Error {
@@ -97,8 +157,8 @@ pub async fn login(
     Json(input): Json<Credentials>,
 ) -> Result<Response, Error> {
     let invalid = (StatusCode::UNAUTHORIZED, "Usuário ou senha inválidos.");
-    let row: Option<(i32, String, String, String, bool)> = sqlx::query_as(
-        "SELECT id, name, role, password_hash, COALESCE(locked_until > now(), false)
+    let row: Option<(i32, String, String, String, bool, Option<String>)> = sqlx::query_as(
+        "SELECT id, name, role, password_hash, COALESCE(locked_until > now(), false), access::text
          FROM users WHERE login = $1 AND active",
     )
     .bind(input.login.trim().to_lowercase())
@@ -112,7 +172,7 @@ pub async fn login(
     })
     .await
     .unwrap_or(false);
-    let Some((id, name, role, hash, locked)) = row else {
+    let Some((id, name, role, hash, locked, stored)) = row else {
         return Err(invalid);
     };
     if locked {
@@ -165,7 +225,7 @@ pub async fn login(
     tx.commit().await.map_err(db)?;
     Ok((
         [(header::SET_COOKIE, cookie(&token, SESSION_HOURS * 3600))],
-        Json(CurrentUser { id, name, role }),
+        Json(CurrentUser { id, name, access: effective_access(&role, stored.as_deref()), role }),
     )
         .into_response())
 }
@@ -189,8 +249,9 @@ pub async fn me(Extension(user): Extension<CurrentUser>) -> Json<CurrentUser> {
     Json(user)
 }
 
-/// Guards the administrative API: a valid session is required. The profile rules
-/// are applied by `writes_need_editor` and `editor_only`.
+/// Guards the administrative API: a valid session is required. The access rules
+/// are applied by `guard` and `catalog_guard`. Access is read on every request,
+/// so a change applies at once.
 pub async fn require_session(
     State(pool): State<PgPool>,
     mut request: Request,
@@ -203,8 +264,8 @@ pub async fn require_session(
     let Some(token) = session_token(request.headers()) else {
         return expired.into_response();
     };
-    let user = sqlx::query_as::<_, CurrentUser>(
-        "SELECT u.id, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+    let user = sqlx::query_as::<_, (i32, String, String, Option<String>)>(
+        "SELECT u.id, u.name, u.role, u.access::text FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active",
     )
     .bind(token_hash(token))
@@ -213,8 +274,9 @@ pub async fn require_session(
     match user {
         Err(error) => db(error).into_response(),
         Ok(None) => expired.into_response(),
-        Ok(Some(user)) => {
-            request.extensions_mut().insert(user);
+        Ok(Some((id, name, role, stored))) => {
+            let access = effective_access(&role, stored.as_deref());
+            request.extensions_mut().insert(CurrentUser { id, name, role, access });
             next.run(request).await
         }
     }
@@ -225,32 +287,55 @@ const READ_ONLY: Error = (
     "Seu perfil permite apenas consulta.",
 );
 
-/// Administrative routes exclude workers. DP can only read.
-pub async fn writes_need_editor(
-    Extension(user): Extension<CurrentUser>,
-    request: Request,
-    next: Next,
-) -> Response {
-    let reads = request.method() == Method::GET || request.method() == Method::HEAD;
-    if user.role == WORKER {
-        return (StatusCode::FORBIDDEN, "Acesso restrito à equipe administrativa.").into_response();
-    }
-    if !reads && user.role != EDITOR {
-        return READ_ONLY.into_response();
-    }
-    next.run(request).await
+const NO_ACCESS: Error = (StatusCode::FORBIDDEN, "Você não tem acesso a esta área.");
+
+fn reads(request: &Request) -> bool {
+    request.method() == Method::GET || request.method() == Method::HEAD
 }
 
-/// User management: coordination only, including the listing.
-pub async fn editor_only(
+fn allow(has: Level, need: Level) -> Result<(), Error> {
+    match has {
+        _ if has >= need => Ok(()),
+        Level::None => Err(NO_ACCESS),
+        _ => Err(READ_ONLY),
+    }
+}
+
+/// Reading needs the read level in one of the modules. Any other method needs write.
+pub async fn guard(
+    modules: &'static [&'static str],
+    user: CurrentUser,
+    request: Request,
+    next: Next,
+) -> Response {
+    let need = if reads(&request) { Level::Read } else { Level::Write };
+    match allow(user.best(modules), need) {
+        Ok(()) => next.run(request).await,
+        Err(error) => error.into_response(),
+    }
+}
+
+/// Catalogs: other screens read the names for their lists, but only the module
+/// of each catalog changes it.
+pub async fn catalog_guard(
     Extension(user): Extension<CurrentUser>,
     request: Request,
     next: Next,
 ) -> Response {
-    if user.role != EDITOR {
-        return READ_ONLY.into_response();
+    let own = if request.uri().path().starts_with("/api/catalog/professionals") {
+        "profissionais"
+    } else {
+        "locais"
+    };
+    let result = if reads(&request) {
+        allow(user.best(&[own, "escala", "coberturas", "ponto", "usuarios"]), Level::Read)
+    } else {
+        allow(user.level(own), Level::Write)
+    };
+    match result {
+        Ok(()) => next.run(request).await,
+        Err(error) => error.into_response(),
     }
-    next.run(request).await
 }
 
 fn check_password(password: &str) -> Result<(), Error> {
@@ -302,6 +387,14 @@ fn account_error(error: sqlx::Error) -> Error {
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Account {
+    #[serde(skip)]
+    stored: Option<String>,
+    /// Effective level per module.
+    #[sqlx(skip)]
+    access: Access,
+    /// Differs from the defaults of the profile.
+    #[sqlx(skip)]
+    custom: bool,
     professional_id: Option<i32>,
     id: i32,
     login: String,
@@ -311,17 +404,25 @@ pub struct Account {
     locked: bool,
 }
 
-const ACCOUNT: &str =
-    "id, login, name, role, professional_id, active, COALESCE(locked_until > now(), false) AS locked";
+const ACCOUNT: &str = "id, login, name, role, professional_id, active, access::text AS stored,
+    COALESCE(locked_until > now(), false) AS locked";
+
+impl Account {
+    fn with_access(mut self) -> Self {
+        self.access = effective_access(&self.role, self.stored.as_deref());
+        self.custom = self.access != default_access(&self.role);
+        self
+    }
+}
 
 pub async fn list_users(State(pool): State<PgPool>) -> Result<Json<Vec<Account>>, Error> {
-    sqlx::query_as(&format!(
+    let accounts: Vec<Account> = sqlx::query_as(&format!(
         "SELECT {ACCOUNT} FROM users ORDER BY active DESC, lower(name), id"
     ))
     .fetch_all(&pool)
     .await
-    .map(Json)
-    .map_err(db)
+    .map_err(db)?;
+    Ok(Json(accounts.into_iter().map(Account::with_access).collect()))
 }
 
 #[derive(Deserialize)]
@@ -348,7 +449,7 @@ pub async fn create_user(
     let name = check_profile(&input.name, &input.role, input.professional_id)?;
     check_password(&input.password)?;
     let hash = hashed(input.password).await?;
-    let account = sqlx::query_as(&format!(
+    let account: Account = sqlx::query_as(&format!(
         "INSERT INTO users (login, name, role, password_hash, professional_id) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (login) DO NOTHING RETURNING {ACCOUNT}"
     ))
@@ -364,7 +465,7 @@ pub async fn create_user(
         StatusCode::CONFLICT,
         "Já existe um usuário com este login.",
     ))?;
-    Ok((StatusCode::CREATED, Json(account)))
+    Ok((StatusCode::CREATED, Json(account.with_access())))
 }
 
 #[derive(Deserialize)]
@@ -411,9 +512,11 @@ pub async fn update_user(
         return Err((StatusCode::UNPROCESSABLE_ENTITY,
             "Defina uma nova senha ao trocar o vínculo de um profissional."));
     }
-    // A new password also clears the lock left by wrong attempts.
-    let account = sqlx::query_as(&format!(
+    // A new password also clears the lock left by wrong attempts. A new profile
+    // goes back to its default access.
+    let account: Account = sqlx::query_as(&format!(
         "UPDATE users SET name = $2, role = $3, active = $4, professional_id=$6,
+            access = CASE WHEN role = $3 THEN access END,
             password_hash = COALESCE($5::text, password_hash),
             failed_logins = CASE WHEN $5::text IS NULL THEN failed_logins ELSE 0 END,
             locked_until = CASE WHEN $5::text IS NULL THEN locked_until END
@@ -437,7 +540,59 @@ pub async fn update_user(
             .map_err(db)?;
     }
     tx.commit().await.map_err(db)?;
-    Ok(Json(account))
+    Ok(Json(account.with_access()))
+}
+
+#[derive(Deserialize)]
+pub struct AccessChange {
+    /// `null` restores the defaults of the profile.
+    access: Option<Access>,
+}
+
+/// Sets what another user reaches in the panel. Takes effect on the next request.
+pub async fn set_access(
+    State(pool): State<PgPool>,
+    Extension(me): Extension<CurrentUser>,
+    Path(id): Path<i32>,
+    Json(input): Json<AccessChange>,
+) -> Result<Json<Account>, Error> {
+    // Keeps at least one user able to manage access.
+    if id == me.id {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Você não pode mudar o seu próprio acesso."));
+    }
+    let custom = input.access.unwrap_or_default();
+    let invalid = custom.iter().any(|(module, level)| {
+        !MODULES.contains(&module.as_str())
+            || (*level == Level::Read && NO_READ_MODE.contains(&module.as_str()))
+    });
+    if invalid {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Confira os níveis de acesso."));
+    }
+    let mut tx = pool.begin().await.map_err(db)?;
+    let role: String = sqlx::query_scalar("SELECT role FROM users WHERE id=$1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?
+        .ok_or((StatusCode::NOT_FOUND, "Usuário não encontrado."))?;
+    if role == WORKER {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Profissionais acessam apenas o próprio ponto."));
+    }
+    let mut access = default_access(&role);
+    access.extend(custom);
+    // Equal to the profile defaults: nothing custom is kept.
+    let stored = (access != default_access(&role))
+        .then(|| serde_json::to_string(&access).unwrap_or_default());
+    let account: Account = sqlx::query_as(&format!(
+        "UPDATE users SET access = $2::jsonb WHERE id = $1 RETURNING {ACCOUNT}"
+    ))
+    .bind(id)
+    .bind(stored)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    Ok(Json(account.with_access()))
 }
 
 #[derive(Deserialize)]
@@ -491,7 +646,7 @@ pub async fn change_password(
 }
 
 /// `homecare-api set-user <login> <coordenacao|dp> <nome>`: creates the user or
-/// resets password, profile and lock. The password is the first line of stdin.
+/// resets password, profile, custom access and lock. The password is the first line of stdin.
 pub async fn set_user(pool: &PgPool, args: &[String]) -> Result<(), String> {
     let usage = "Uso: homecare-api set-user <login> <coordenacao|dp> <nome completo>";
     let [login, role, name @ ..] = args else {
@@ -522,7 +677,7 @@ pub async fn set_user(pool: &PgPool, args: &[String]) -> Result<(), String> {
         "INSERT INTO users (login, name, role, password_hash) VALUES ($1, $2, $3, $4)
          ON CONFLICT (login) DO UPDATE SET name = excluded.name, role = excluded.role,
             password_hash = excluded.password_hash, active = true, professional_id = NULL,
-            failed_logins = 0, locked_until = NULL
+            access = NULL, failed_logins = 0, locked_until = NULL
          RETURNING id",
     )
     .bind(&login)

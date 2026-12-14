@@ -6,28 +6,30 @@ import { BillingPage } from './BillingPage'
 import { StockPage } from './StockPage'
 import { WeeklySchedule } from './WeeklySchedule'
 import { UsersPage } from './UsersPage'
+import { AccessPage } from './AccessPage'
 import { Today } from './Today'
 import { TimePage } from './TimePage'
 import { WhatsAppPage } from './WhatsAppPage'
 import type { CatalogKind } from './catalog'
-import { AuthGate, UserMenu, useCanEdit, useSession } from './auth'
-import { Brand, Icon, type IconName } from './ui'
+import { AuthGate, UserMenu, useSession, type Module } from './auth'
+import { Brand, EmptyState, Icon, type IconName } from './ui'
 import './style.css'
 
-type Page = 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
+type Page = 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'access' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
 type Section = 'Operação' | 'Gestão' | 'Cadastros'
-type Link = { page: Page, title: string, section: Section, icon: IconName }
+type Link = { page: Page, module: Module, title: string, section: Section, icon: IconName }
 const navigation: Link[] = [
-  { page: 'shifts', title: 'Plantões de hoje', section: 'Operação', icon: 'today' },
-  { page: 'week', title: 'Escala semanal', section: 'Operação', icon: 'week' },
-  { page: 'coverage', title: 'Coberturas', section: 'Operação', icon: 'repeat' },
-  { page: 'time', title: 'Ponto e pré-folha', section: 'Operação', icon: 'clock' },
-  { page: 'billing', title: 'Faturamento', section: 'Gestão', icon: 'billing' },
-  { page: 'stock', title: 'Estoque', section: 'Gestão', icon: 'stock' },
-  { page: 'whatsapp', title: 'WhatsApp', section: 'Gestão', icon: 'chat' },
-  { page: 'professionals', title: 'Profissionais', section: 'Cadastros', icon: 'people' },
-  { page: 'locations', title: 'Locais de atendimento', section: 'Cadastros', icon: 'location' },
-  { page: 'users', title: 'Usuários', section: 'Cadastros', icon: 'users' },
+  { page: 'shifts', module: 'escala', title: 'Plantões de hoje', section: 'Operação', icon: 'today' },
+  { page: 'week', module: 'escala', title: 'Escala semanal', section: 'Operação', icon: 'week' },
+  { page: 'coverage', module: 'coberturas', title: 'Coberturas', section: 'Operação', icon: 'repeat' },
+  { page: 'time', module: 'ponto', title: 'Ponto e pré-folha', section: 'Operação', icon: 'clock' },
+  { page: 'billing', module: 'faturamento', title: 'Faturamento', section: 'Gestão', icon: 'billing' },
+  { page: 'stock', module: 'estoque', title: 'Estoque', section: 'Gestão', icon: 'stock' },
+  { page: 'whatsapp', module: 'whatsapp', title: 'WhatsApp', section: 'Gestão', icon: 'chat' },
+  { page: 'professionals', module: 'profissionais', title: 'Profissionais', section: 'Cadastros', icon: 'people' },
+  { page: 'locations', module: 'locais', title: 'Locais de atendimento', section: 'Cadastros', icon: 'location' },
+  { page: 'users', module: 'usuarios', title: 'Usuários', section: 'Cadastros', icon: 'users' },
+  { page: 'access', module: 'usuarios', title: 'Acessos', section: 'Cadastros', icon: 'shield' },
 ]
 
 function Navigation({ page, links, navigate }: { page: Page, links: Link[], navigate: (page: Page) => void }) {
@@ -45,13 +47,15 @@ function Navigation({ page, links, navigate }: { page: Page, links: Link[], navi
 }
 
 function App() {
-  const worker = useSession()?.user.role === 'profissional'
-  const [page, setPage] = useState<Page>(worker ? 'time' : 'shifts')
+  const user = useSession()?.user
+  const worker = user?.role === 'profissional'
+  // The menu only lists the areas this user reaches. The API enforces the same rule.
+  const links = worker ? [] : navigation.filter(item => user && user.access[item.module] !== 'none')
+  const [page, setPage] = useState<Page>(worker ? 'time' : links[0]?.page ?? 'shifts')
   const [startAlerts, setStartAlerts] = useState(false)
-  const canEdit = useCanEdit()
   const drawer = useRef<HTMLDialogElement>(null)
-  const links = worker ? [] : navigation.filter(item => canEdit || !['users', 'stock', 'billing', 'whatsapp'].includes(item.page))
   const current = links.find(item => item.page === page)
+  const reaches = (target: Page) => links.some(item => item.page === target)
   function navigate(next: Page) {
     drawer.current?.close()
     setStartAlerts(false)
@@ -94,10 +98,14 @@ function App() {
         <Icon name="home" size={17} /><Icon name="right" size={14} />{current.section}
         <Icon name="right" size={14} /><strong>{current.title}</strong>
       </div>}
-      {page === 'billing' ? <BillingPage /> : page === 'stock' ? <StockPage /> :
-        page === 'time' ? <TimePage worker={worker} startAlerts={startAlerts} /> : page === 'shifts' ? <Today openCoverage={() => setPage('coverage')}
-        openAlerts={() => { setStartAlerts(true); setPage('time') }} /> : page === 'week' ? <WeeklySchedule /> :
-        page === 'coverage' ? <CoveragePage /> : page === 'users' ? <UsersPage /> : page === 'whatsapp' ? <WhatsAppPage /> : <CatalogPage key={page} kind={page} />}
+      {!worker && !current ? <EmptyState icon="lock" title="Nenhuma área liberada">
+          <p>Peça à coordenação para liberar o seu acesso.</p>
+        </EmptyState> : page === 'billing' ? <BillingPage /> : page === 'stock' ? <StockPage /> :
+        page === 'time' ? <TimePage worker={worker} startAlerts={startAlerts} /> : page === 'shifts' ? <Today
+        openCoverage={reaches('coverage') ? () => setPage('coverage') : undefined}
+        openAlerts={reaches('time') ? () => { setStartAlerts(true); setPage('time') } : undefined} /> : page === 'week' ? <WeeklySchedule /> :
+        page === 'coverage' ? <CoveragePage /> : page === 'users' ? <UsersPage /> : page === 'access' ? <AccessPage /> :
+        page === 'whatsapp' ? <WhatsAppPage /> : <CatalogPage key={page} kind={page} />}
     </main>
   </div>
 }

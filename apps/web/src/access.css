@@ -1,0 +1,39 @@
+/* Access panel: one row per person, one column per area. */
+.access-matrix table { min-width: 940px; }
+.access-matrix th, .access-matrix td { padding-inline: 8px; }
+.access-matrix tr > :first-child { padding-left: 24px; }
+.access-matrix tbody th { text-align: left; font-weight: 500; min-width: 190px; }
+.access-matrix .person > span { display: grid; }
+.access-matrix td { white-space: nowrap; }
+.level { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 12px; font-weight: 500; border: 1px solid transparent; }
+.level.write { background: var(--tint); color: var(--brand-strong); border-color: var(--color-brand-200); }
+.level.read { background: var(--soft); color: var(--ink); border-color: var(--line); }
+.level.none { color: var(--muted); padding-inline: 0; font-weight: 400; }
+.access-matrix .level.none { font-size: 0; }
+.access-matrix .level.none::before { content: '—'; font-size: 13px; }
+.access-notes small { display: block; }
+@media (max-width: 760px) {
+  .access-matrix table { min-width: 0; }
+  .access-matrix thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .access-matrix table, .access-matrix tbody { display: block; }
+  .access-matrix tr { display: grid; gap: 8px; padding: 16px 18px; border-top: 1px solid var(--line); }
+  .access-matrix tbody th, .access-matrix td, .access-matrix tr > :first-child { padding: 0; border: 0; min-width: 0; }
+  .access-matrix td { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; white-space: normal; width: auto; }
+  .access-matrix td[data-label]::before { content: attr(data-label); color: var(--muted); }
+  .access-matrix td.cell-action { justify-content: flex-end; }
+}
+
+.access-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.access-shortcuts { display: flex; gap: 4px; }
+.access-shortcuts button { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.access-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.access-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.access-list li:last-child { border-bottom: 0; }
+.access-list li > span:first-child { display: grid; font-weight: 500; color: var(--ink); min-width: 0; flex: 1 1 150px; }
+.level-picker { display: flex; border-radius: 8px; box-shadow: var(--shadow); }
+.level-picker button { min-height: 34px; padding: 4px 11px; font-size: 13px; color: var(--muted); box-shadow: none; border-radius: 0; margin-left: -1px; }
+.level-picker button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.level-picker button:last-child { border-radius: 0 8px 8px 0; }
+.level-picker button:focus-visible { z-index: 1; }
+.level-picker button[aria-pressed=true] { background: var(--tint); color: var(--brand-strong); border-color: var(--color-brand-300); z-index: 1; font-weight: 600; }
+.level-picker button.none[aria-pressed=true] { background: var(--soft); color: var(--ink); border-color: var(--line); }

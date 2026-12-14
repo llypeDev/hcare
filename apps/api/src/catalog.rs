@@ -112,11 +112,20 @@ pub async fn list(
     Extension(user): Extension<crate::auth::CurrentUser>,
     Path(kind): Path<Catalog>,
 ) -> Result<Json<Vec<Entry>>, StatusCode> {
+    use crate::auth::Level;
+    // Other screens only need names for their lists. Contact details, addresses
+    // and map positions stay with the module of each catalog.
     let query = match kind {
+        Catalog::Professionals if user.level("profissionais") == Level::None => {
+            "SELECT id, name, role, CASE WHEN photo IS NOT NULL THEN photo_version END AS photo_version FROM professionals ORDER BY lower(name), id"
+        }
         Catalog::Professionals => {
             "SELECT id, name, phone, role, CASE WHEN photo IS NOT NULL THEN photo_version END AS photo_version FROM professionals ORDER BY lower(name), id"
         }
-        Catalog::Locations if user.role == "coordenacao" => {
+        Catalog::Locations if user.level("locais") == Level::None => {
+            "SELECT id,name,late_minutes,absence_minutes FROM locations ORDER BY lower(name), id"
+        }
+        Catalog::Locations if user.level("locais") == Level::Write => {
             "SELECT id,name,address,latitude,longitude,radius_m,late_minutes,absence_minutes
              FROM locations ORDER BY lower(name), id"
         }

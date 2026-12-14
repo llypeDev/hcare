@@ -166,7 +166,7 @@ npm.cmd run dev --prefix apps/web
 
 ### Criar usuários
 
-O painel exige login. Crie o primeiro usuário de coordenação pela linha de comando, com a API parada ou em execução. Os demais podem ser criados, editados e desativados na tela **Usuários**, visível só para a coordenação. Cada pessoa troca a própria senha em **Alterar senha**, no topo do painel. A senha é lida da entrada padrão e precisa ter pelo menos 10 caracteres.
+O painel exige login. Crie o primeiro usuário de coordenação pela linha de comando, com a API parada ou em execução. Os demais podem ser criados, editados e desativados na tela **Usuários**, visível por padrão só para a coordenação. Cada pessoa troca a própria senha em **Alterar senha**, no topo do painel. A senha é lida da entrada padrão e precisa ter pelo menos 10 caracteres.
 
 ```powershell
 Read-Host "Senha" | cargo run --locked -p homecare-api -- set-user maria.silva coordenacao Maria Silva
@@ -180,7 +180,16 @@ cargo run --locked -p homecare-api -- disable-user joao.souza
 | `dp` | Consulta escala, cadastros, jornadas e pré-folha. Sem acesso a faturamento, estoque e gestão de usuários. |
 | `profissional` | Consulta os próprios plantões e registra o próprio ponto. Sem acesso aos módulos administrativos. |
 
-Repetir `set-user` com um login existente troca a senha e o perfil, desbloqueia o usuário e encerra as sessões dele. Cinco senhas erradas seguidas bloqueiam o login por 15 minutos. A sessão dura 12 horas.
+A tabela mostra o acesso padrão de cada perfil. Em **Cadastros → Acessos**, quem tem acesso a **Usuários e acessos** ajusta, pessoa por pessoa, o nível em cada área: **Sem acesso**, **Consulta** ou **Edição**.
+
+- As áreas são Escala (Plantões de hoje e Escala semanal), Coberturas, Ponto e pré-folha, Faturamento, Estoque, WhatsApp, Profissionais, Locais de atendimento e Usuários e acessos.
+- Faturamento, Estoque, WhatsApp e Usuários não têm modo de consulta: o acesso é completo ou nenhum.
+- A API aplica a regra a cada chamada, então a mudança vale na hora. O menu da pessoa se ajusta quando ela recarrega a página.
+- Quem tem Escala, Coberturas ou Ponto sem a área de Profissionais ou de Locais continua vendo os nomes nas listas, sem telefone, endereço nem posição no mapa.
+- Ninguém altera o próprio acesso. Trocar o perfil de um usuário devolve o acesso dele ao padrão do novo perfil.
+- Logins de profissionais continuam restritos ao próprio ponto.
+
+Repetir `set-user` com um login existente troca a senha e o perfil, volta o acesso ao padrão do perfil, desbloqueia o usuário e encerra as sessões dele. Cinco senhas erradas seguidas bloqueiam o login por 15 minutos. A sessão dura 12 horas.
 
 Abra [Plantões de hoje](http://127.0.0.1:5173). O Vite encaminha as chamadas em `/api` para a porta 3001. Se alterar `API_ADDR`, ajuste também o destino em `apps/web/vite.config.ts`.
 

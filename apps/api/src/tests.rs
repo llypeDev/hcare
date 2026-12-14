@@ -418,3 +418,68 @@ async fn user_management(pool: PgPool) {
     assert_eq!(status(sign_in(&pool, "dp", "senha-de-teste-2").await), StatusCode::UNAUTHORIZED);
     assert_eq!(status(sign_in(&pool, "dp", "senha-de-teste-5").await), StatusCode::OK);
 }
+
+/// Access by module overrides the profile defaults and applies on the next request.
+#[sqlx::test]
+async fn access_by_module(pool: PgPool) {
+    auth::test_user(&pool, "coord", "coordenacao", "senha-de-teste-1").await;
+    auth::test_user(&pool, "dp", "dp", "senha-de-teste-2").await;
+    let coord = session(&sign_in(&pool, "coord", "senha-de-teste-1").await);
+    let dp = session(&sign_in(&pool, "dp", "senha-de-teste-2").await);
+    let status = |response: Response| response.status();
+    let get = |uri: &'static str| call(&pool, "GET", uri, &dp, None);
+
+    let me = body(get("/api/auth/me").await).await;
+    assert_eq!(me["access"]["escala"], "read");
+    assert_eq!(me["access"]["estoque"], "none");
+    let own = format!("/api/users/{}/access", body(call(&pool, "GET", "/api/auth/me", &coord, None).await).await["id"]);
+    let path = format!("/api/users/{}/access", me["id"]);
+    let set = |value: Value| call(&pool, "PUT", &path, &coord, Some(json!({"access":value})));
+
+    // Only who manages users changes access, and never their own.
+    let escalation = call(&pool, "PUT", &path, &dp, Some(json!({"access":{"usuarios":"write"}}))).await;
+    assert_eq!(escalation.status(), StatusCode::FORBIDDEN);
+    let mine = call(&pool, "PUT", &own, &coord, Some(json!({"access":{"escala":"none"}}))).await;
+    assert_eq!(mine.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(status(set(json!({"estoque":"read"})).await), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(status(set(json!({"financeiro":"write"})).await), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let changed = set(json!({"escala":"none","estoque":"write","profissionais":"write"})).await;
+    assert_eq!(changed.status(), StatusCode::OK);
+    let changed = body(changed).await;
+    assert_eq!(changed["custom"], true);
+    assert_eq!(changed["access"]["ponto"], "read");
+    assert_eq!(status(get("/api/shifts/today").await), StatusCode::FORBIDDEN);
+    assert_eq!(status(get("/api/stock").await), StatusCode::OK);
+    assert_eq!(status(get("/api/time?day=2099-01-05").await), StatusCode::OK);
+    let entry = |uri: &'static str| call(&pool, "POST", uri, &dp, Some(json!({"name":"Ana","phone":"(11) 00000-0000","address":"Rua A"})));
+    assert_eq!(status(entry("/api/catalog/professionals").await), StatusCode::CREATED);
+    assert_eq!(status(entry("/api/catalog/locations").await), StatusCode::FORBIDDEN);
+
+    // Without the catalog module, lists keep the names and drop the details.
+    assert_eq!(status(call(&pool, "POST", "/api/catalog/locations", &coord, Some(json!({"name":"Casa","address":"Rua A"}))).await), StatusCode::CREATED);
+    assert_eq!(body(get("/api/catalog/locations").await).await[0]["address"], "Rua A");
+    assert_eq!(status(set(json!({"locais":"none","profissionais":"none","ponto":"none"})).await), StatusCode::OK);
+    let places = body(get("/api/catalog/locations").await).await;
+    assert_eq!(places[0]["name"], "Casa");
+    assert!(places[0].get("address").is_none());
+    assert!(body(get("/api/catalog/professionals").await).await[0].get("phone").is_none());
+    assert_eq!(status(get("/api/time?day=2099-01-05").await), StatusCode::FORBIDDEN);
+    assert_eq!(status(get("/api/time/alerts?day=2099-01-05").await), StatusCode::FORBIDDEN);
+
+    // No module left that needs the catalogs.
+    assert_eq!(status(set(json!({"escala":"none","coberturas":"none","ponto":"none","locais":"none","profissionais":"none"})).await), StatusCode::OK);
+    assert_eq!(status(get("/api/catalog/locations").await), StatusCode::FORBIDDEN);
+
+    // `null` restores the profile defaults, and so does a new profile.
+    let reset = call(&pool, "PUT", &path, &coord, Some(json!({"access":null}))).await;
+    assert_eq!(body(reset).await["custom"], false);
+    assert_eq!(status(get("/api/shifts/today").await), StatusCode::OK);
+    assert_eq!(status(get("/api/stock").await), StatusCode::FORBIDDEN);
+    assert_eq!(status(set(json!({"escala":"none"})).await), StatusCode::OK);
+    let promoted = call(&pool, "PUT", &path.replace("/access", ""), &coord,
+        Some(json!({"name":"DP","role":"coordenacao","active":true}))).await;
+    let promoted = body(promoted).await;
+    assert_eq!(promoted["custom"], false);
+    assert_eq!(promoted["access"]["escala"], "write");
+}

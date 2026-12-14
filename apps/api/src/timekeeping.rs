@@ -101,6 +101,8 @@ pub async fn list(
 ) -> Result<Json<Vec<Record>>, Error> {
     let person = if user.role == WORKER {
         Some(worker_id(&pool, &user).await?)
+    } else if user.level("ponto") == crate::auth::Level::None {
+        return Err((StatusCode::FORBIDDEN, "Você não tem acesso a esta área."));
     } else {
         None
     };

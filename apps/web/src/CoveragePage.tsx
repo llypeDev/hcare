@@ -99,7 +99,7 @@ function AssignDialog({ shift, close, saved }: {
 }
 
 export function CoveragePage() {
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit('coberturas')
   const [history, setHistory] = useState(false)
   const [items, setItems] = useState<(Opening | Change)[] | null>(null)
   const [revision, setRevision] = useState(0)
