@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { LocationServices } from './locationServices'
+import { useContext, useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Entry } from './catalog'
@@ -20,6 +21,7 @@ function pinIcon(selected: boolean) {
 export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
   pins: Pin[], selected?: number, onSelect?: (id: number) => void, onPosition?: (point: Position) => void, reference?: Entry,
 }) {
+  const { zoom } = useContext(LocationServices)
   const canvas = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const [failed, setFailed] = useState(false)
@@ -74,19 +76,19 @@ export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
     const key = [reset, selected, bounds.isValid() ? bounds.toBBoxString() : ''].join(':')
     if (key !== prevBounds.current) {
       if (!bounds.isValid()) {
-        if (reference && hasPosition(reference)) view.setView([reference.latitude, reference.longitude], 13)
+        if (reference && hasPosition(reference)) view.setView([reference.latitude, reference.longitude], zoom)
         else view.setView([-14.2, -51.9], 4)
       } else if (target) {
-        if (!mapClick.current) view.setView([target.latitude, target.longitude], 16)
+        if (!mapClick.current) view.setView([target.latitude, target.longitude], zoom)
       } else {
         // Keep the full pin above its anchor and clear of the top controls.
-        view.fitBounds(bounds, { paddingTopLeft: [40, 90], paddingBottomRight: [40, 26], maxZoom: 15 })
+        view.fitBounds(bounds, { paddingTopLeft: [40, 90], paddingBottomRight: [40, 26], maxZoom: zoom })
       }
     }
     mapClick.current = false
     prevBounds.current = key
     return () => { layer.remove() }
-  }, [pins, selected, onSelect, reset, retry, reference])
+  }, [pins, selected, onSelect, reset, retry, reference, zoom])
 
   return <div className={'map-frame' + (onPosition ? ' placement' : '')}>
     <div ref={canvas} className="map-canvas" role="region" aria-label={onPosition ? 'Marcar posição' : 'Mapa dos locais de atendimento'} />

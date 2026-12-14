@@ -47,11 +47,12 @@ pub async fn draft(
     }
     let mut tx = pool.begin().await.map_err(db)?;
     let sandbox: bool = sqlx::query_scalar(
-        "SELECT sandbox FROM charges WHERE id=$1 AND sandbox AND cancellation IS NULL
+        "SELECT sandbox FROM charges WHERE id=$1 AND (sandbox OR $3) AND cancellation IS NULL
         AND (bank_customer IS NULL OR bank_customer=$2) FOR UPDATE",
     )
     .bind(id)
     .bind(customer)
+    .bind(Provider::configured().is_ok_and(|p| !p.sandbox))
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?
@@ -92,6 +93,7 @@ pub struct Issue {
     sandbox: bool,
     taxes: Value,
     confirmed: bool,
+    production: Option<String>,
 }
 
 pub async fn issue(
@@ -110,7 +112,8 @@ pub(super) async fn submit(
     user: i32,
     input: Issue,
 ) -> Result<StatusCode, Error> {
-    if !input.confirmed
+    if (!input.sandbox && input.production.as_deref() != Some("EMITIR"))
+        || !input.confirmed
         || provider.sandbox != input.sandbox
         || provider.taxes.as_ref() != Some(&input.taxes)
     {

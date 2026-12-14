@@ -9,7 +9,6 @@ use axum::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use std::env;
 use tokio::sync::OnceCell;
 
 pub(super) struct Gateway {
@@ -17,18 +16,13 @@ pub(super) struct Gateway {
     pub(super) base: String,
     pub(super) session: String,
     secret: String,
-    /// Tests supply the bearer token instead of asking the sidecar for one.
-    token: Option<String>,
+    token: OnceCell<String>,
 }
-
-/// The bearer token is a salted hash of session and secret, valid until either changes.
-/// Both come from the environment, so one per process is enough.
-static TOKEN: OnceCell<String> = OnceCell::const_new();
 
 impl Gateway {
     pub(super) fn configured() -> Result<Self, Error> {
         let url = setting("WPPCONNECT_URL")?;
-        let session = match env::var("WPPCONNECT_SESSION") {
+        let session = match crate::integrations::setting("WPPCONNECT_SESSION") {
             Ok(value) if !value.is_empty() => setting("WPPCONNECT_SESSION")?,
             _ => "homecare".to_owned(),
         };
@@ -38,7 +32,7 @@ impl Gateway {
             base: format!("{}/api/{session}", url.trim_end_matches('/')),
             session,
             secret,
-            token: None,
+            token: OnceCell::new(),
         })
     }
 
@@ -48,16 +42,13 @@ impl Gateway {
             base: format!("{url}/api/homecare"),
             session: "homecare".into(),
             secret: "test-secret".into(),
-            token: Some("test-token".into()),
+            token: OnceCell::new_with(Some("test-token".into())),
         }
     }
 
     /// A failure here always precedes the send, so it is never ambiguous.
     async fn bearer(&self, client: &reqwest::Client) -> Result<String, Submission> {
-        if let Some(token) = &self.token {
-            return Ok(token.clone());
-        }
-        TOKEN
+        self.token
             .get_or_try_init(|| async {
                 let url = format!("{}/{}/generate-token", self.base, self.secret);
                 let response = client

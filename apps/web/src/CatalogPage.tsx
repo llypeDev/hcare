@@ -1,3 +1,4 @@
+import { LocationServices, offline } from './locationServices'
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Grid01, Map01 } from '@untitledui/icons'
 import { Choice } from './Choice'
@@ -22,7 +23,17 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const [editing, setEditing] = useState<Entry | null>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [alternate, setAlternate] = useState(true)
+  const [preferred, setAlternate] = useState(true)
+  const [services, setServices] = useState(offline)
+  const [unavailable, setUnavailable] = useState(false)
+  useEffect(() => {
+    if (isProfessional) return
+    fetch('/api/locations/services').then(res => {
+      if (!res.ok) throw Error()
+      return res.json()
+    }).then(setServices).catch(() => setUnavailable(true))
+  }, [isProfessional])
+  const alternate = preferred && (isProfessional || services.map)
   const [role, setRole] = useState('')
   const [busy, setBusy] = useState(false)
   const reference = entries.find(site => site.latitude != null && site.longitude != null)
@@ -83,7 +94,8 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   }
 
   const noun = isProfessional ? 'profissional' : 'local'
-  return <>
+  return <LocationServices.Provider value={services}>
+    {unavailable && <Message role="alert" appearance="warning">Serviços de localização indisponíveis. Você pode usar o cadastro manual.</Message>}
     <section className="heading">
       <div>
         <h1>{isProfessional ? 'Profissionais' : 'Locais de atendimento'}</h1>
@@ -120,7 +132,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
           {roles.map(r => <option key={r} value={r}>{r}</option>)}
         </Choice>}
         <SearchField placeholder={isProfessional ? 'Buscar profissional' : 'Buscar local ou endereço'} value={search} onChange={setSearch} />
-        {(isProfessional || canEdit) && <div className="switcher catalog-views" role="group" aria-label="Visualização">
+        {(isProfessional || (canEdit && services.map)) && <div className="switcher catalog-views" role="group" aria-label="Visualização">
           <button aria-pressed={!alternate} onClick={() => setAlternate(false)}><Icon name="list" size={17} />Lista</button>
           <button aria-pressed={alternate} onClick={() => setAlternate(true)}>
             {isProfessional ? <Grid01 width={17} height={17} /> : <Map01 width={17} height={17} />}{isProfessional ? 'Cards' : 'Mapa'}
@@ -151,5 +163,5 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
               onClick={() => showForm(entry)}><Icon name="edit" /><span>Editar</span></button></td>}
           </tr>)}</tbody></table></div>}
     </section>
-  </>
+  </LocationServices.Provider>
 }

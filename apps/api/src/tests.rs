@@ -1,5 +1,6 @@
 use super::*;
 mod attendance;
+mod connections;
 mod operations;
 mod pay_run;
 use axum::{

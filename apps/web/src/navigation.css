@@ -103,3 +103,9 @@
   .profile-name, .profile-button > svg { display: none; }
   .workspace { padding: 20px 16px 36px; gap: 16px; }
 }
+@media (min-width: 1001px) and (max-height: 900px) {
+  .sidebar nav { padding-block: 10px; }
+  .sidebar nav section + section { margin-top: 13px; }
+  .sidebar nav section { gap: 1px; }
+  .sidebar .nav-item { padding-block: 6px; min-height: 36px; }
+}

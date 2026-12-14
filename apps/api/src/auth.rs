@@ -26,12 +26,12 @@ const ROLES: [&str; 2] = [EDITOR, "dp"];
 type Error = (StatusCode, &'static str);
 
 /// Areas of the panel. Each user has one level per module.
-pub const MODULES: [&str; 10] = [
+pub const MODULES: [&str; 11] = [
     "escala", "coberturas", "ponto", "folha", "faturamento", "estoque", "whatsapp",
-    "profissionais", "locais", "usuarios",
+    "profissionais", "locais", "usuarios", "integracoes",
 ];
 /// These screens have no read-only mode: the level is none or write.
-const NO_READ_MODE: [&str; 4] = ["faturamento", "estoque", "whatsapp", "usuarios"];
+const NO_READ_MODE: [&str; 5] = ["faturamento", "estoque", "whatsapp", "usuarios", "integracoes"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

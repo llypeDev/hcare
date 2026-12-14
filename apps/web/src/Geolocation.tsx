@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { LocationServices } from './locationServices'
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { type Entry } from './catalog'
 import { type LocationCheck, record } from './time'
 import { Icon, Lozenge, Message } from './ui'
@@ -28,6 +29,7 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
   startPin: boolean, entry: Entry | null, reference?: Entry, saving: boolean,
   busy: boolean, onBusy: (busy: boolean) => void,
 }) {
+  const services = useContext(LocationServices)
   const [enabled, setEnabled] = useState(entry?.radius_m !== undefined)
   const [showPin, setShowPin] = useState(startPin || entry?.latitude != null)
   const [radius, setRadius] = useState(String(entry?.radius_m ?? 150))
@@ -102,6 +104,7 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
       if (address.current) {
         address.current.value = [[street, data.bairro].filter(Boolean).join(' - '), city, digits.slice(0, 5) + '-' + digits.slice(5)].filter(Boolean).join(', ')
       }
+      if (!services.search) { setSearch('Endereço preenchido pelo CEP.'); onBusy(false); return }
       const area = { city: data.localidade, state: data.uf, country: 'Brasil' }
       let exact = true
       let found = data.logradouro ? await geocode({ ...area, street: [number.trim(), data.logradouro].filter(Boolean).join(' ') }, digits) : undefined
@@ -109,7 +112,7 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
       if (!found) { exact = false; found = await geocode(area) }
       if (!mounted.current) return
       if (found) place(found, exact ? 'Endereço preenchido. Marcador em: ' : 'Endereço preenchido, mas a rua não está no mapa. Marcador aproximado em: ')
-      else setSearch('Endereço preenchido pelo CEP. Marque a posição no mapa.')
+      else setSearch('Endereço preenchido pelo CEP. Confira as coordenadas.')
     } catch { if (mounted.current) setSearch(offline) }
     onBusy(false)
   }
@@ -128,16 +131,16 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
     onBusy(false)
   }
   return <fieldset disabled={saving}>
-    <div className="cep-row">
+    {services.cep && <div className="cep-row">
       <label>CEP<input inputMode="numeric" autoComplete="postal-code" placeholder="00000-000" maxLength={9} readOnly={busy} value={cep}
         onChange={e => setCep(e.target.value.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2'))}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) void findCep() } }} /></label>
       <label>Número<input inputMode="numeric" maxLength={10} readOnly={busy} value={number} onChange={e => setNumber(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) void findCep() } }} /></label>
       <button type="button" disabled={busy} onClick={findCep}><Icon name="search" />{busy ? 'Buscando…' : 'Buscar CEP'}</button>
-    </div>
+    </div>}
     <label>Endereço<input name="address" ref={address} defaultValue={entry?.address} readOnly={busy} /></label>
-    <button type="button" disabled={busy} onClick={findAddress}><Icon name="location" />Localizar endereço no mapa</button>
+    {services.search && <button type="button" disabled={busy} onClick={findAddress}><Icon name="location" />Localizar endereço{services.map && ' no mapa'}</button>}
     {search && <small role="status">{search}</small>}
     <div className="geo-pair">
       <label>Atraso (min)<input type="number" name="late_minutes" required min="1" max="1439" defaultValue={entry?.late_minutes ?? 10} /></label>
@@ -145,15 +148,15 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
     </div>
     <small>Minutos após o início previsto. A mudança recalcula os alertas deste local, inclusive em datas anteriores.</small>
     <label className="recipient-permission"><input name="pin" type="checkbox" checked={showPin} disabled={busy}
-      onChange={e => { setShowPin(e.target.checked); if (!e.target.checked) setEnabled(false) }} />Marcar no mapa</label>
+      onChange={e => { setShowPin(e.target.checked); if (!e.target.checked) setEnabled(false) }} />{services.map ? 'Marcar no mapa' : 'Informar coordenadas'}</label>
     {showPin && <>
-      <small>Clique no mapa para posicionar o marcador ou informe as coordenadas.</small>
+      {services.map && <><small>Clique no mapa para posicionar o marcador ou informe as coordenadas.</small>
       <Suspense fallback={<small>Carregando mapa…</small>}>
         <MapCanvas pins={pins} selected={0} reference={reference} onPosition={({ latitude, longitude }) => {
           if (saving || busy) return
           setLat(latitude.toFixed(6)); setLon(longitude.toFixed(6)); setInfo('')
         }} />
-      </Suspense>
+      </Suspense></>}
       <div className="geo-pair">
         <label>Latitude<input name="latitude" type="number" step="any" required min="-90" max="90" readOnly={busy} value={lat} onChange={e => { setLat(e.target.value); setInfo('') }} /></label>
         <label>Longitude<input name="longitude" type="number" step="any" required min="-180" max="180" readOnly={busy} value={lon} onChange={e => { setLon(e.target.value); setInfo('') }} /></label>

@@ -94,7 +94,7 @@ export function SocialPanel({ sheet, canEdit, busy, save }: { sheet: Sheet, canE
       {test ? 'Produção restrita' : sheet.environment ? 'Produção' : 'Sem configuração'}</Lozenge></div>
     <p>Envie um evento periódico por vez, em XML S-1.3 assinado e validado pela contabilidade. Confira a empresa, as rubricas e o período de apuração. O S-1210 segue o mês do pagamento.</p>
     <div className="run-steps"><span>S-1200 · Remuneração</span><span>S-1210 · Pagamentos</span><span>S-1299 · Fechamento</span></div>
-    {!sheet.environment ? <Message appearance="information" role="status">O servidor precisa de certificado, transmissor e ambiente para habilitar o envio. Comece pela produção restrita.</Message>
+    {!sheet.environment ? <Message appearance="information" role="status">Configure o certificado, o transmissor e o ambiente na Central de Integrações. Comece pela produção restrita.</Message>
       : !sheet.closed ? <small>Feche a competência para habilitar o envio.</small> : canEdit && <form onSubmit={submit}>
         <label>Evento XML assinado<input type="file" name="xml" accept=".xml" required /></label>
         <label>Digite {confirm} para confirmar o envio {test ? 'de teste' : 'oficial'}<input required name="confirm" autoComplete="off" /></label>

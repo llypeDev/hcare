@@ -8,9 +8,13 @@ MVP de escala, confirmação pelo WhatsApp, coberturas, registro de jornada, pr�
 
 No computador, use a barra lateral para alternar entre os módulos. No celular, abra o menu ao lado da marca Homecare. O avatar abre as opções de senha e saída. Cada perfil vê apenas os módulos que pode acessar. As capturas usam dados fictícios.
 
+## Central de Integrações
+
+Abra **Configurações → Integrações** para conectar WhatsApp, Asaas e eSocial e ajustar os serviços de mapas e endereços. Crie uma chave de proteção, guarde uma cópia privada e use **Configurar** e **Testar conexão** em cada serviço. As alterações se aplicam às novas operações sem reiniciar a API. Acompanhe [os envios e as alterações](docs/integracoes.md) e confira a [prévia da Central](docs/previas/integracoes.png).
+
 ## Faturamento
 
-A coordenação acessa [Faturamento](docs/previas/faturamento.png) no grupo **Gestão**. O controle da operação é interno e manual.
+A coordenação acessa [Faturamento](docs/previas/faturamento.png) no grupo **Gestão**. O controle manual está disponível com ou sem conector. A ativação do Asaas em produção exige confirmação explícita na Central.
 
 1. Em **Nova cobrança**, informe o pagador, a descrição, o valor em reais e o vencimento. Use vírgula para os centavos. O vínculo com um local é opcional.
 2. Confira o mês de vencimento, a situação e a busca. O total do mês soma cobranças a vencer, vencidas e recebidas. O vencimento considera a data em São Paulo. O recebimento de um título em outro mês continua vinculado ao mês de vencimento.
@@ -83,7 +87,7 @@ Os dois limites são configuráveis por local em **Locais**. Mudanças recalcula
 
 ## Provedor do WhatsApp
 
-A variável `WHATSAPP_PROVIDER` escolhe por onde as mensagens saem. Confirmações de plantão e avisos de ponto usam o mesmo provedor.
+Escolha o provedor em **Configurações → Integrações → WhatsApp**. A variável `WHATSAPP_PROVIDER` define o padrão do servidor. Confirmações de plantão e avisos de ponto usam o mesmo provedor.
 
 | Valor | Como funciona | Guia |
 | --- | --- | --- |

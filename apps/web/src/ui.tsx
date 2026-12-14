@@ -4,7 +4,7 @@ import {
   ChevronDown, ChevronLeft, ChevronRight, Clock, Copy01, Cube01, DotsVertical, Download01, Edit03, Home03,
   Hourglass01, InfoCircle, Key01, List, Lock01, LogOut01, MarkerPin01, Menu01, MessageChatCircle,
   Package, Plus, RefreshCw01, Repeat01, SearchLg, ShieldTick, Trash01, User01, UserCircle, Users01,
-  Wallet01, X, LayoutLeft, FileCheck02,
+  Wallet01, X, LayoutLeft, FileCheck02, Settings01,
 } from '@untitledui/icons'
 import { Button } from '@/components/base/buttons/button'
 import { BadgeWithDot } from '@/components/base/badges/badges'
@@ -17,7 +17,7 @@ const icons = {
   plus: Plus, refresh: RefreshCw01, left: ChevronLeft, right: ChevronRight, success: CheckCircle,
   warning: AlertTriangle, danger: AlertCircle, info: InfoCircle, edit: Edit03, copy: Copy01, repeat: Repeat01,
   trash: Trash01, chat: MessageChatCircle, clock: Clock, soon: Hourglass01, inbox: Package, billing: Wallet01,
-  stock: Cube01, home: Home03, dots: DotsVertical, layout: LayoutLeft, payrun: FileCheck02,
+  stock: Cube01, home: Home03, dots: DotsVertical, layout: LayoutLeft, payrun: FileCheck02, settings: Settings01,
 }
 
 export type IconName = keyof typeof icons

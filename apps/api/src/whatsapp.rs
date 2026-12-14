@@ -8,7 +8,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgPool;
-use std::{env, time::Duration};
+use std::time::Duration;
 
 pub mod check;
 pub mod meta;
@@ -17,7 +17,7 @@ pub mod presence;
 pub mod wppconnect;
 
 type Error = (StatusCode, &'static str);
-fn valid_setting(name: &str, value: &str) -> bool {
+pub(crate) fn valid_setting(name: &str, value: &str) -> bool {
     if value.is_empty() || value.trim() != value || value.chars().any(char::is_control) {
         return false;
     }
@@ -48,11 +48,11 @@ fn path_safe(value: &str) -> bool {
 
 const PENDING: Error = (
     StatusCode::SERVICE_UNAVAILABLE,
-    "Integração do WhatsApp pendente. Configure o provedor e o webhook no servidor.",
+    "Integração do WhatsApp pendente. Configure o provedor e o webhook na Central de Integrações.",
 );
 
 fn setting(name: &str) -> Result<String, Error> {
-    env::var(name).ok().filter(|v| valid_setting(name, v)).ok_or(PENDING)
+    crate::integrations::setting(name).ok().filter(|v| valid_setting(name, v)).ok_or(PENDING)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -64,7 +64,7 @@ enum Provider {
 impl Provider {
     /// The official Cloud API stays the default, so existing deployments keep working.
     fn configured() -> Result<Self, Error> {
-        match env::var("WHATSAPP_PROVIDER") {
+        match crate::integrations::setting("WHATSAPP_PROVIDER") {
             Err(_) => Ok(Self::Meta),
             Ok(value) if value.is_empty() || value == "meta" => Ok(Self::Meta),
             Ok(value) if value == "wppconnect" => Ok(Self::Wppconnect),
@@ -239,7 +239,7 @@ async fn dispatch(
     let token: String = sqlx::query_scalar(
         "INSERT INTO shift_confirmations (shift_id,version,recipient) VALUES ($1,$2,$3)
          ON CONFLICT (shift_id,version) DO UPDATE SET token=gen_random_uuid()::text,
-         state='pending',recipient=excluded.recipient,wa_id=NULL,message_id=NULL
+         state='pending',requested_at=clock_timestamp(),recipient=excluded.recipient,wa_id=NULL,message_id=NULL
          WHERE shift_confirmations.state='failed' RETURNING token",
     )
     .bind(id)
@@ -287,6 +287,31 @@ async fn dispatch(
     .await
     .map_err(db)?;
     Ok(StatusCode::ACCEPTED)
+}
+
+pub(crate) async fn probe() -> Result<&'static str,Error> {
+    let client = client()?;
+    let failed = (StatusCode::BAD_GATEWAY, "Sem resposta válida do WhatsApp. Confira a conexão e as credenciais.");
+    match Provider::configured()? {
+        Provider::Meta => {
+            let api = meta::Api::configured("WHATSAPP_TEMPLATE")?;
+            let version = setting("WHATSAPP_GRAPH_VERSION")?;
+            let url = format!("https://graph.facebook.com/{version}/{}",api.account);
+            let result = client.get(url).bearer_auth(setting("WHATSAPP_ACCESS_TOKEN")?)
+                .send().await.map_err(|_|failed)?.error_for_status().map_err(|_|failed)?
+                .json::<serde_json::Value>().await.map_err(|_|failed)?;
+            if result["id"] != api.account { return Err(failed); }
+            Ok("Número localizado na API da Meta. A entrega de mensagens não foi testada.")
+        }
+        Provider::Wppconnect => {
+            let (status,_) = wppconnect::Gateway::configured()?.session(&client).await;
+            match status.as_str() {
+                "OFFLINE" => Err(failed),
+                "CONNECTED" | "isLogged" | "inChat" => Ok("Servidor e sessão conectados."),
+                _ => Ok("Servidor acessível. Verifique o pareamento na tela WhatsApp."),
+            }
+        }
+    }
 }
 
 fn client() -> Result<reqwest::Client,Error> {

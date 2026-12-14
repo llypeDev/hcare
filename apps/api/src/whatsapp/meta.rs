@@ -103,6 +103,7 @@ fn template_body(template: &str, recipient: &str, token: &str, content: &Content
 }
 
 pub async fn verify(Query(q): Query<HashMap<String, String>>) -> Result<String, Error> {
+    if super::Provider::configured()? != super::Provider::Meta { return Err(super::PENDING); }
     if q.get("hub.mode").map(String::as_str) == Some("subscribe")
         && q.get("hub.verify_token") == Some(&setting("WHATSAPP_VERIFY_TOKEN")?)
     {
@@ -123,6 +124,7 @@ pub async fn receive(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, Error> {
+    if super::Provider::configured()? != super::Provider::Meta { return Err(super::PENDING); }
     receive_signed(
         &pool,
         headers,

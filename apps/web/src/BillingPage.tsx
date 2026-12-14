@@ -138,8 +138,8 @@ export function BillingPage() {
                     {r.closed_at && <small>{labels[r.state]} por {r.bank_settled ? 'baixa automática' : r.closed_by} em {r.closed_at}</small>}
                     {r.cancellation && <small>Motivo · {r.cancellation}</small>}
                   </details>
-                  {sandbox && <button className="subtle integration-link" onClick={() => { setSelected(r); setNotice('') }}>
-                    <Icon name="billing" size={16} />NFS-e e baixa automática</button>}
+                  <button className="subtle integration-link" onClick={() => { setSelected(r); setNotice('') }}>
+                    <Icon name="billing" size={16} />NFS-e e baixa automática</button>
                 </div>
                 <div><strong>{money(r.cents)}</strong><small>Vencimento · {day(r.due_on)}</small></div>
                 <div><Lozenge appearance={tone[r.state]}>{labels[r.state]}</Lozenge>

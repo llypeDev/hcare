@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::{PgConnection, PgPool};
-use std::{env, time::Duration};
+use std::time::Duration;
 
 const OFF: Error = (
     StatusCode::SERVICE_UNAVAILABLE,
@@ -43,7 +43,16 @@ struct Provider {
     taxes: Option<Value>,
 }
 
-fn parse_taxes(raw: &str) -> Option<Value> {
+pub(crate) async fn probe() -> Result<&'static str, Error> {
+    let provider = Provider::configured()?;
+    let response = provider.request(reqwest::Method::GET, "myAccount/status/").send().await.map_err(|_| RETRY)?;
+    if !response.status().is_success() {
+        return Err((StatusCode::BAD_GATEWAY, "O Asaas recusou a consulta. Confira chave, ambiente e permissões da conta."));
+    }
+    Ok("O Asaas autorizou a consulta de situação da conta.")
+}
+
+pub(crate) fn parse_taxes(raw: &str) -> Option<Value> {
     let mut v: Value = serde_json::from_str(raw).ok()?;
     v["retainIss"].as_bool()?;
     for field in ["iss", "cofins", "csll", "inss", "ir", "pis"] {
@@ -60,12 +69,15 @@ fn parse_taxes(raw: &str) -> Option<Value> {
 
 impl Provider {
     fn configured() -> Result<Self, Error> {
-        let setting = |name| env::var(name).map_err(|_| OFF);
+        let setting = |name| crate::integrations::setting(name).map_err(|_| OFF);
         let key = setting("ASAAS_API_KEY")?;
         let token = setting("ASAAS_WEBHOOK_TOKEN")?;
         let (sandbox, base) = match setting("ASAAS_ENVIRONMENT")?.as_str() {
             "sandbox" if key.starts_with("$aact_hmlg_") => {
                 (true, "https://api-sandbox.asaas.com/v3")
+            }
+            "production" if crate::integrations::managed() && key.starts_with("$aact_prod_") => {
+                (false, "https://api.asaas.com/v3")
             }
             _ => return Err(OFF),
         };

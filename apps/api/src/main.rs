@@ -8,6 +8,7 @@ mod create_shift;
 mod series;
 mod timekeeping;
 mod payroll;
+mod integrations;
 mod week;
 mod whatsapp;
 use operations::integration;
@@ -180,7 +181,19 @@ fn app(pool: PgPool) -> Router {
         .route("/api/shifts/today", get(today))
         .route("/api/shifts/week", get(week::list))
         .route_layer(module(&["escala"]));
+    let settings = Router::new()
+        .route("/api/integrations", get(integrations::list))
+        .route("/api/integrations/unlock", post(integrations::unlock))
+        .route("/api/integrations/{kind}", put(integrations::save))
+        .route("/api/integrations/{kind}/check", post(integrations::check))
+        .route_layer(module(&["integracoes"]));
+    let public_settings = Router::new()
+        .route("/api/locations/services", get(integrations::places))
+        .route_layer(module(&["locais"]));
+    let config = || middleware::from_fn_with_state(pool.clone(), integrations::apply);
     let signed_in = account
+        .merge(settings)
+        .merge(public_settings)
         .merge(payroll)
         .merge(billing)
         .merge(stock)
@@ -191,6 +204,7 @@ fn app(pool: PgPool) -> Router {
         .merge(coverage)
         .merge(coverage_request)
         .merge(schedule)
+        .route_layer(config())
         .route_layer(session());
     let router = Router::new()
         .route("/api/auth/login", post(auth::login))
@@ -206,6 +220,7 @@ fn app(pool: PgPool) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)),
         )
         .route("/webhooks/asaas", post(integration::webhook))
+        .route_layer(config())
         .merge(signed_in)
         .with_state(pool);
     // In production the API also serves the built panel, so one domain covers both.

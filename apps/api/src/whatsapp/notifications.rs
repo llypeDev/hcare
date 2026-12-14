@@ -158,9 +158,6 @@ async fn change_channel(
 
 // Start only from the HTTP server, never from migration or user management commands.
 pub fn start(pool: PgPool) {
-    let Some(channel) = Channel::configured() else {
-        return;
-    };
     let Ok(client) = client() else {
         eprintln!("WhatsApp de alertas indisponível.");
         return;
@@ -168,6 +165,7 @@ pub fn start(pool: PgPool) {
     tokio::spawn(async move {
         loop {
             for _ in 0..20 {
+                let Some(channel) = crate::integrations::whatsapp_scope(&pool, async { Channel::configured() }).await else { break };
                 match deliver_one(&pool, &client, &channel).await {
                     Ok(true) => (),
                     Ok(false) => break,

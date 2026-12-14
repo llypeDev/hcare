@@ -184,7 +184,7 @@ pub(super) async fn update_delivery(
 pub fn start(pool: PgPool) {
     tokio::spawn(async move {
         loop {
-            if let Err(error) = send_due(&pool).await {
+            if let Err(error) = crate::integrations::whatsapp_scope(&pool, send_due(&pool)).await {
                 eprintln!("Falha ao solicitar presenças: {error}");
             }
             tokio::time::sleep(Duration::from_secs(30)).await;

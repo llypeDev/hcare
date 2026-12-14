@@ -1,6 +1,6 @@
 # NFS-e e baixa automática em testes
 
-O piloto usa o **Asaas Sandbox**. A empresa ainda está escolhendo o banco. O conector aceita somente o endereço e a chave de testes do Asaas. A operação normal continua com baixas manuais. A coordenação acessa **Faturamento → Área de testes**. O DP e os profissionais não têm acesso a essas rotas.
+Este roteiro usa **Asaas Sandbox** em **Faturamento → Área de testes**. A [Central de Integrações](integracoes.md) também permite ativar produção com confirmação explícita e chave própria. Os registros de cada ambiente permanecem separados.
 
 ## Experimentar sem credenciais
 
@@ -15,7 +15,7 @@ A [Prefeitura de Porto Alegre](https://prefeitura.poa.br/smf/nota-legal/noticias
 
 1. Configure a [conta Sandbox](https://docs.asaas.com/docs/sandbox) e as [informações fiscais do emissor](https://docs.asaas.com/docs/notas-fiscais) para Porto Alegre, RS, no padrão nacional. Cadastre um cliente de teste com os campos exigidos pelo emissor. Guarde o ID `cus_…`. Utilize somente dados fictícios.
 2. Confirme com a contabilidade o regime, o serviço, eventual complemento municipal, o código NBS e os tributos. A [orientação do Asaas sobre os códigos](https://docs.asaas.com/changelog/nfs-e-migra%C3%A7%C3%A3o-obrigat%C3%B3ria-do-simples-nacional-para-o-portal-nacional-em-01112026) apresenta o formato `XX.XX.XX` ou `XX.XX.XX.XXX`. O sistema envia o código em `municipalServiceCode`, sem consultar a lista municipal.
-3. Configure o ambiente privado da API e reinicie o serviço. Preserve banco e demais integrações. O [.env.example](../.env.example) mostra apenas os campos. Não envie chaves, certificados ou tokens no chat.
+3. Em **Configurações → Integrações → Asaas**, escolha **Sandbox** e informe os dados da conta. A tabela abaixo também descreve os padrões opcionais por variável de ambiente. Não envie chaves, certificados ou tokens no chat.
 4. No painel do Asaas Sandbox, configure um webhook HTTPS para `/webhooks/asaas` na API de homologação. Use o mesmo token de webhook do servidor. Assine os eventos de cobranças e notas fiscais, incluindo recebimento, estorno, autorização, erro e cancelamento. Confira a [autenticação e as retentativas do Asaas](https://docs.asaas.com/docs/faq-de-webhooks). O Vite local não publica esse endereço. A configuração local não atualiza o servidor.
 
 | Variável do servidor | Configuração |
@@ -38,7 +38,7 @@ Um envio sem resposta conclusiva bloqueia o reenvio. Consulte o painel do Asaas,
 3. Simule o pagamento no ambiente de testes. O aviso inicia uma nova consulta autenticada. Apenas o estado `RECEIVED` com valor bruto, referência, vencimento, ID, cliente e data de pagamento válidos permite a baixa. O estado `CONFIRMED` permanece em espera, conforme os [eventos de pagamento](https://docs.asaas.com/docs/webhook-para-cobrancas). Eventos repetidos são deduplicados.
 4. Confira **Histórico** e a situação no faturamento de testes. Reabra a janela para ver eventos recentes. Se o webhook estiver indisponível, use **Consultar pagamento**. Em caso de divergência ou estorno posterior, confira a sinalização de revisão. A aplicação preserva a baixa anterior e não executa devoluções ou reaberturas automáticas.
 
-O vínculo inicial é manual. Não há leitura de extratos, Open Finance, importação CNAB, baixas parciais, criação automática de boletos ou emissão fiscal em produção. Nenhuma transação financeira ocorre no HOMECARE.
+O vínculo inicial é manual. Não há leitura de extratos, Open Finance, importação CNAB, baixas parciais, criação automática de boletos ou transferência de dinheiro pelo HOMECARE. Em produção, o pedido de emissão tem valor fiscal e exige a confirmação **EMITIR**.
 
 ## Verificação técnica
 

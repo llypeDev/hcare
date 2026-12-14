@@ -1,5 +1,7 @@
 # Homecare — guia de continuidade para a próxima IA
 
+**Central de Integrações em 14/12/2026.** O [guia da Central](docs/integracoes.md) descreve o acesso em Configurações, a proteção das credenciais e a ativação de cada serviço. As migrações 0018 e 0019 acrescentam configuração, histórico e datas de solicitações. O painel assume uma integração no primeiro salvamento. As variáveis de ambiente continuam como padrão para instalações existentes. Os testes locais usam dados fictícios e simuladores. A validação com as contas reais continua pendente.
+
 **Folha em 14/12/2026.** O [guia da Folha](docs/folha.md) descreve o módulo em Gestão, separado da pré-folha em horas. A migração `0017_pay_runs.sql` acrescenta o fechamento interno por mês, histórico e lotes do eSocial. A API está em `apps/api/src/payroll.rs` e a tela em `apps/web/src/PayRunPage.tsx`. A validação com a contabilidade e a homologação com certificado continuam pendentes. Os registros mais antigos abaixo descrevem o projeto antes desse módulo.
 
 **Atualização local em 12/12/2026.** A revisão acrescentou [coberturas](README.md#coberturas), [ponto e pré-folha em horas](README.md#ponto-e-pré-folha) e [geolocalização e alertas](README.md#geolocalização-e-alertas-de-ponto). O [comparativo com cinco fornecedores](docs/comparativo-mercado.md) documenta o diagnóstico inicial.

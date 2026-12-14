@@ -2,11 +2,11 @@
 //! The server never signs on behalf of an employee and never auto-retries a submission.
 use super::*;
 use roxmltree::{Document, Node};
-use std::{env, time::Duration};
+use std::time::Duration;
 
 const OFF: Error = (
     StatusCode::SERVICE_UNAVAILABLE,
-    "Confira ambiente, transmissor e certificado do eSocial no servidor.",
+    "Confira ambiente, transmissor e certificado do eSocial na Central de Integrações.",
 );
 const BAD: Error = (
     INVALID,
@@ -39,16 +39,26 @@ fn digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 pub(super) fn environment() -> Option<i16> {
-    let env = match env::var("ESOCIAL_AMBIENTE").ok()?.as_str() {
+    let env = match crate::integrations::setting("ESOCIAL_AMBIENTE").ok()?.as_str() {
         "restrita" => 2,
         "producao" => 1,
         _ => return None,
     };
-    let transmitter = env::var("ESOCIAL_TRANSMISSOR").ok()?;
+    let transmitter = crate::integrations::setting("ESOCIAL_TRANSMISSOR").ok()?;
     (matches!(transmitter.len(), 11 | 14)
         && digits(&transmitter)
-        && env::var_os("ESOCIAL_CERT_PEM").is_some())
+        && crate::integrations::setting("ESOCIAL_CERT").is_ok())
     .then_some(env)
+}
+
+pub(crate) async fn probe() -> Result<&'static str, Error> {
+    let service = Service::load()?;
+    let host = if service.env == 2 { "producaorestrita" } else { "consulta" };
+    let url = format!("https://webservices.{host}.esocial.gov.br/servicos/empregador/consultarloteeventos/WsConsultarLoteEventos.svc?wsdl");
+    if !service.client.get(url).send().await.is_ok_and(|r| r.status().is_success()) {
+        return Err((StatusCode::BAD_GATEWAY,"Falha na consulta ao eSocial. Verifique ambiente, certificado e disponibilidade."));
+    }
+    Ok("Serviço de consulta acessível com o certificado. Nenhum evento enviado.")
 }
 
 struct Service {
@@ -59,8 +69,8 @@ struct Service {
 impl Service {
     fn load() -> Result<Self, Error> {
         let env = environment().ok_or(OFF)?;
-        let transmitter = env::var("ESOCIAL_TRANSMISSOR").map_err(|_| OFF)?;
-        let pem = std::fs::read(env::var_os("ESOCIAL_CERT_PEM").ok_or(OFF)?).map_err(|_| OFF)?;
+        let transmitter = crate::integrations::setting("ESOCIAL_TRANSMISSOR").map_err(|_| OFF)?;
+        let pem = crate::integrations::setting("ESOCIAL_CERT").map_err(|_| OFF)?.into_bytes();
         let identity = reqwest::Identity::from_pem(&pem).map_err(|_| OFF)?;
         let client = reqwest::Client::builder()
             .identity(identity)

@@ -83,12 +83,12 @@ export function BillingIntegration({ charge, close }: { charge: Charge, close: (
     new FormData(e.currentTarget).forEach((value, key) => { fields[key] = String(value) })
     if (tab === 'bank') {
       if (charge.bank_payment_id) return void send('/refresh', { kind: 'bank' }, 'Consulta concluída. Confira a situação da cobrança.')
-      return void send('/bank', { payment_id: fields.payment_id, customer: fields.customer, sandbox: true },
+      return void send('/bank', { payment_id: fields.payment_id, customer: fields.customer, sandbox: charge.sandbox },
         'Pagamento vinculado. Confira a situação da baixa.')
     }
     if (editing && editable) return void send('/invoice', { ...fields, revision: doc?.revision ?? 0 }, 'Rascunho salvo no HOMECARE.')
     if (doc?.state === 'draft' && editable && fields.confirmed === 'on')
-      return void send('/invoice/issue', { revision: doc.revision, taxes: info.taxes, confirmed: true, sandbox: true },
+      return void send('/invoice/issue', { revision: doc.revision, taxes: info.taxes, confirmed: true, production: fields.production, sandbox: charge.sandbox },
         'Solicitação recebida. Acompanhe a situação da NFS-e.')
     if (doc && !editable) void send('/refresh', { kind: 'invoice', invoice_id: fields.invoice_id }, 'Situação consultada no Asaas.')
   }
@@ -97,7 +97,7 @@ export function BillingIntegration({ charge, close }: { charge: Charge, close: (
       <div className="summary-box">
         <strong>{charge.payer} · #{charge.id}</strong>
         <span>{(charge.cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · Vencimento em {charge.due_on.split('-').reverse().join('/')}</span>
-        <span><Lozenge appearance="warning">Teste · Sem valor fiscal</Lozenge></span>
+        <span><Lozenge appearance="warning">{charge.sandbox ? 'Teste · Sem valor fiscal' : 'Produção · Valor fiscal real'}</Lozenge></span>
       </div>
       <div className="coverage-tabs" role="group" aria-label="Integração">
         {([['invoice', 'NFS-e'], ['bank', 'Baixa bancária'], ['events', 'Histórico']] as const).map(([value, label]) =>
@@ -111,9 +111,11 @@ export function BillingIntegration({ charge, close }: { charge: Charge, close: (
       {info && <form onSubmit={submit}>
         <fieldset disabled={saving}>
           {tab === 'invoice' && <>
-            <div><strong>Porto Alegre · RS</strong><p>NFS-e padrão nacional · Asaas Sandbox</p></div>
+            <div><strong>Porto Alegre · RS</strong><p>NFS-e padrão nacional · Asaas {charge.sandbox && 'Sandbox'}</p></div>
             {charge.cancellation && <Message role="status" appearance="warning">Cobrança cancelada. Emissão bloqueada.</Message>}
-            {editing && editable ? <>
+            {!charge.sandbox && !info.enabled && !doc ? <Message role="status" appearance="information">
+              Para criar uma nota em produção, configure e ative o Asaas nesse ambiente na Central de Integrações.
+            </Message> : editing && editable ? <>
               <label>Cliente no Asaas<input name="customer" maxLength={100} defaultValue={info.bank_customer ?? doc?.customer}
                 readOnly={!!info.bank_customer} placeholder="cus_… (opcional no rascunho)" /></label>
               <div className="op-pair">
@@ -124,7 +126,7 @@ export function BillingIntegration({ charge, close }: { charge: Charge, close: (
               <label>Descrição na nota<input required name="description" maxLength={1000} defaultValue={doc?.description ?? charge.description} /></label>
               <label>Observações<input required name="notes" maxLength={500} defaultValue={doc?.notes} /></label>
               <label>Data de emissão<DateControl label="Data de emissão" required name="effective_date" defaultValue={doc?.effective_date ?? today()} /></label>
-              <small>Use dados fictícios, sem informações clínicas. Salvar mantém o rascunho local.</small>
+              <small>{charge.sandbox && 'Use dados fictícios. '}Não inclua informações clínicas. Salvar mantém o rascunho local.</small>
               <button className="primary">{saving ? 'Salvando…' : 'Salvar rascunho'}</button>
             </> : doc && <>
               <div className="summary-box">
@@ -140,16 +142,17 @@ export function BillingIntegration({ charge, close }: { charge: Charge, close: (
                 <button type="button" onClick={() => { setEditing(true); setNotice(''); setError('') }}>Editar rascunho</button>
                 {(!info.enabled || !info.taxes || !doc.customer) ?
                   <Message role="status" appearance="information" title="Envio pendente">
-                    {!info.enabled && <p>Configure o Asaas Sandbox e o token do webhook no servidor.</p>}
+                    {!info.enabled && <p>Verifique o ambiente e as credenciais do Asaas na Central de Integrações.</p>}
                     {!info.taxes && <p>Faltam os tributos validados pela contabilidade.</p>}
-                    {!doc.customer && <p>Inclua o ID do cliente de teste no rascunho.</p>}
+                    {!doc.customer && <p>Inclua o ID do cliente no rascunho.</p>}
                   </Message> : <>
                     <div><strong>Tributos configurados</strong>
                       <p>{Object.entries(info.taxes).map(([k, v]) => k === 'retainIss' ? 'Retenção de ISS ' + (v ? 'sim' : 'não') :
                         k.toUpperCase() + ' ' + v + (typeof v === 'number' ? '%' : '')).join(' · ')}</p></div>
                     <label className="recipient-permission"><input type="checkbox" name="confirmed" required />
                       Conferi o tomador, o serviço, o valor integral sem deduções e os tributos.</label>
-                    <button className="primary">{saving ? 'Enviando…' : 'Solicitar emissão de teste'}</button>
+                    {!charge.sandbox && <label>Digite EMITIR para solicitar a nota fiscal em produção<input name="production" required pattern="EMITIR" autoComplete="off" /></label>}
+                    <button className="primary">{saving ? 'Enviando…' : charge.sandbox ? 'Solicitar emissão de teste' : 'Emitir nota em produção'}</button>
                   </>}
               </> : doc.state !== 'draft' && <>
                 {uncertain && <label>ID da nota para recuperar o envio<input required name="invoice_id" placeholder="inv_…" maxLength={100} />
@@ -159,19 +162,19 @@ export function BillingIntegration({ charge, close }: { charge: Charge, close: (
             </>}
           </>}
           {tab === 'bank' && <>
-            <strong>Pix e boleto · Asaas Sandbox</strong>
+            <strong>Pix e boleto · Asaas {charge.sandbox && 'Sandbox'}</strong>
             {charge.bank_payment_id ? <>
               <div className="summary-box"><strong>{bankLabels[charge.bank_status ?? '']}</strong>
                 <span>{charge.bank_payment_id} · {info.bank_customer}</span></div>
               {charge.bank_status === 'review' && <Message role="status" appearance="warning">Confira o pagamento no Asaas. Divergências ou estornos exigem revisão.</Message>}
               <button disabled={!info.enabled}>Consultar pagamento</button>
             </> : charge.closed_at ? <p>Cobrança já encerrada.</p> : <>
-              <p>No Asaas Sandbox, use o mesmo cliente, valor e vencimento. Copie a referência abaixo para o campo externalReference da cobrança de teste.</p>
+              <p>No Asaas, use o mesmo cliente, valor e vencimento. Copie a referência abaixo para o campo externalReference da cobrança.</p>
               <label>Referência do HOMECARE<input readOnly value={charge.reference} onFocus={e => e.target.select()} /></label>
               <label>ID do cliente<input name="customer" required placeholder="cus_…" readOnly={!!doc?.customer} defaultValue={doc?.customer} maxLength={100} /></label>
               <label>ID do pagamento<input name="payment_id" required placeholder="pay_…" maxLength={100} /></label>
               <small>Ao vincular, o HOMECARE consulta o pagamento e passa a acompanhar os avisos. A baixa manual fica bloqueada. Nada será debitado ou enviado ao pagador.</small>
-              {!info.enabled && <Message role="status" appearance="information">Configure a chave e o token do webhook do Asaas Sandbox no servidor para habilitar o vínculo.</Message>}
+              {!info.enabled && <Message role="status" appearance="information">Configure a chave e o token do webhook do Asaas na Central de Integrações para habilitar o vínculo.</Message>}
               <button className="primary" disabled={!info.enabled}>{saving ? 'Conferindo…' : 'Vincular e conferir pagamento'}</button>
             </>}
           </>}

@@ -1,5 +1,7 @@
 # Primeiro cadastro do WhatsApp Business no HOMECARE
 
+Configure a conexão em **Configurações → Integrações → WhatsApp**. Veja a [Central de Integrações](integracoes.md). As instruções de variáveis de ambiente e do comando `check-whatsapp` abaixo se referem aos padrões do servidor. A ativação externa do número e o cadastro do webhook continuam necessários.
+
 Este guia cobre a API oficial (`WHATSAPP_PROVIDER=meta`, o padrão). Para enviar por um número pareado, sem cadastro na Meta, siga o [guia do wppconnect-server](whatsapp-wppconnect.md).
 
 Os avisos de ponto saem de um número da empresa e chegam a um número individual autorizado da coordenação. Mantenha **WhatsApp → Avisos de ponto para a coordenação** pausado durante o cadastro. O cadastro na Meta, a configuração no servidor e a ativação no painel são etapas separadas.

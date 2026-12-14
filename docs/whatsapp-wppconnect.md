@@ -1,5 +1,7 @@
 # WhatsApp pelo wppconnect-server (sem a API oficial)
 
+Configure a conexão em **Configurações → Integrações → WhatsApp**. Veja a [Central de Integrações](integracoes.md). As instruções de variáveis de ambiente e do comando `check-whatsapp` abaixo se referem aos padrões do servidor. A ativação externa do número e o cadastro do webhook continuam necessários.
+
 Alternativa ao [cadastro na Meta](whatsapp-business.md). O HOMECARE conversa por HTTP com um serviço [wppconnect-server](https://github.com/wppconnect-team/wppconnect-server), que mantém uma sessão do WhatsApp Web em um Chromium e usa o [WA-JS](https://wppconnect.io/wa-js/) por baixo. O número remetente é pareado por código QR, como qualquer dispositivo conectado.
 
 **Antes de adotar.** Esse caminho não é oficial e contraria os termos do WhatsApp. O número pode ser bloqueado sem aviso e uma atualização do WhatsApp Web pode interromper os envios até sair uma versão nova do wppconnect-server. Use um chip dedicado da empresa, nunca o número principal. A integração oficial continua no código: voltar para ela é trocar `WHATSAPP_PROVIDER`.

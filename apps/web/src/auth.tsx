@@ -18,6 +18,7 @@ export const modules = [
   { id: 'profissionais', title: 'Profissionais', hint: 'Cadastro, contatos e fotos', readable: true },
   { id: 'locais', title: 'Locais de atendimento', short: 'Locais', hint: 'Endereços, mapa e conferência de ponto', readable: true },
   { id: 'usuarios', title: 'Usuários e acessos', short: 'Usuários', hint: 'Logins, perfis e este painel', readable: false },
+  { id: 'integracoes', title: 'Integrações', hint: 'Credenciais, certificados, ambientes e testes', readable: false },
 ] as const
 export type Module = typeof modules[number]['id']
 export type Access = Record<Module, Level>

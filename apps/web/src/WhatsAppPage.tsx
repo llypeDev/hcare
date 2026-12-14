@@ -92,8 +92,8 @@ function Providers({ overview }: { overview: Overview }) {
         <span><strong>{item.name}</strong><br /><small>{item.summary}</small></span>
         <Lozenge appearance={item.id === overview.provider ? 'success' : 'neutral'}>{item.id === overview.provider ? 'Em uso' : 'Disponível'}</Lozenge>
       </li>)}</ul>
-      <small>Confirmações de plantão e avisos de ponto saem pelo provedor em uso. A troca é feita no servidor, na variável <code>WHATSAPP_PROVIDER</code>, seguida de reinício da API.</small>
-      {!overview.configured && <Message appearance="warning" role="status">Faltam variáveis {overview.provider === 'meta' ? <code>WHATSAPP_*</code> : <code>WPPCONNECT_*</code>} no servidor. Confira com <code>homecare-api check-whatsapp</code>.</Message>}
+      <small>Confirmações de plantão e avisos de ponto saem pelo provedor em uso. Altere o provedor em Configurações → Integrações.</small>
+      {!overview.configured && <Message appearance="warning" role="status">Confira o provedor e as credenciais na Central de Integrações.</Message>}
     </div>
   </section>
 }
@@ -130,7 +130,7 @@ function Session({ overview, refresh }: { overview: Overview, refresh: () => voi
     <div className="alert-channel-details">
       {error && <Message appearance="danger" role="alert">{error}</Message>}
       {status === 'CONNECTED' ? <p>O número remetente está pareado. Para trocar de número ou encerrar, remova o dispositivo em <strong>Dispositivos conectados</strong> no celular.</p>
-        : status === 'OFFLINE' ? <p>O serviço wppconnect-server não respondeu. Confira se ele está em execução e as variáveis <code>WPPCONNECT_*</code> no servidor.</p>
+        : status === 'OFFLINE' ? <p>O serviço wppconnect-server não respondeu. Confira se ele está em execução e as credenciais na Central de Integrações.</p>
         : overview.qrcode ? <>
           <p>No celular do número remetente, abra o WhatsApp, entre em <strong>Dispositivos conectados → Conectar dispositivo</strong> e aponte a câmera para o código.</p>
           <img className="whatsapp-qrcode" src={overview.qrcode} width={264} height={264} alt="Código QR para conectar o WhatsApp" />
@@ -214,7 +214,7 @@ export function WhatsAppPage() {
   }, [pairing, revision])
   return <>
     <div className="heading"><div><h1>WhatsApp</h1><p>Provedor de envio, conexão do número e avisos automáticos para a coordenação.</p></div></div>
-    {error && !overview ? <Message appearance="danger" role="alert">Não foi possível consultar o WhatsApp. Confira o valor de <code>WHATSAPP_PROVIDER</code> no servidor.</Message>
+    {error && !overview ? <Message appearance="danger" role="alert">Não foi possível consultar o WhatsApp. Confira o provedor na Central de Integrações.</Message>
       : !overview ? <Loading>Consultando o WhatsApp…</Loading> : <>
         <Providers overview={overview} />
         {overview.provider === 'wppconnect' && overview.configured && <Session overview={overview} refresh={() => setRevision(n => n + 1)} />}
@@ -269,7 +269,7 @@ function AlertChannel() {
       </div>
       {channel && expanded && !error && <div className="alert-channel-details">
         {channel.key ? <p>{channel.template && <>Modelo <code>{channel.template}</code>. </>}Os avisos levam o número do plantão, o início previsto e a situação. A conferência é feita no painel.</p>
-          : <p>Configure o provedor do WhatsApp, o webhook e o número da coordenação no servidor. Depois, ative os avisos aqui.</p>}
+          : <p>Configure o provedor do WhatsApp, o webhook e o número da coordenação na Central de Integrações. Depois, ative os avisos aqui.</p>}
         <strong>Últimas 20 tentativas · horário de São Paulo</strong>
         {!channel.history.length ? <small>Nenhum envio registrado.</small> :
           <ul className="removal-list">{channel.history.map((item, index) => <li key={index} className="time-between">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { IntegrationsPage } from './IntegrationsPage'
 import { CatalogPage } from './CatalogPage'
 import { PayRunPage } from './PayRunPage'
 import { CoveragePage } from './CoveragePage'
@@ -16,8 +17,8 @@ import { AuthGate, UserMenu, useSession, type Module } from './auth'
 import { Brand, EmptyState, Icon, type IconName } from './ui'
 import './style.css'
 
-type Page = 'payrun' | 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'access' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
-type Section = 'Operação' | 'Gestão' | 'Cadastros'
+type Page = 'integrations' | 'payrun' | 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'access' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
+type Section = 'Configurações' | 'Operação' | 'Gestão' | 'Cadastros'
 type Link = { page: Page, module: Module, title: string, section: Section, icon: IconName }
 const navigation: Link[] = [
   { page: 'shifts', module: 'escala', title: 'Plantões de hoje', section: 'Operação', icon: 'today' },
@@ -32,6 +33,7 @@ const navigation: Link[] = [
   { page: 'locations', module: 'locais', title: 'Locais de atendimento', section: 'Cadastros', icon: 'location' },
   { page: 'users', module: 'usuarios', title: 'Usuários', section: 'Cadastros', icon: 'users' },
   { page: 'access', module: 'usuarios', title: 'Acessos', section: 'Cadastros', icon: 'shield' },
+  { page: 'integrations', module: 'integracoes', title: 'Integrações', section: 'Configurações', icon: 'settings' },
 ]
 
 function Navigation({ page, links, navigate }: { page: Page, links: Link[], navigate: (page: Page) => void }) {
@@ -107,7 +109,7 @@ function App() {
         openCoverage={reaches('coverage') ? () => setPage('coverage') : undefined}
         openAlerts={reaches('time') ? () => { setStartAlerts(true); setPage('time') } : undefined} /> : page === 'week' ? <WeeklySchedule /> :
         page === 'coverage' ? <CoveragePage /> : page === 'users' ? <UsersPage /> : page === 'access' ? <AccessPage /> :
-        page === 'whatsapp' ? <WhatsAppPage /> : <CatalogPage key={page} kind={page} />}
+        page === 'integrations' ? <IntegrationsPage open={navigate} reaches={reaches} /> : page === 'whatsapp' ? <WhatsAppPage /> : <CatalogPage key={page} kind={page} />}
     </main>
   </div>
 }

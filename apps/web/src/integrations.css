@@ -1,0 +1,81 @@
+.hub-tabs, .hub-row, .hub-key, .hub-check, .hub-note, .hub-card footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hub-tabs { border-bottom: 1px solid var(--line); gap: 24px; }
+.hub-tabs button {
+  color: var(--muted);
+  box-shadow: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  border-radius: 0;
+  padding: 4px 2px 12px;
+  margin-bottom: -1px;
+}
+.hub-tabs button[aria-pressed=true] { border-color: var(--brand); color: var(--brand-strong); }
+.hub-key {
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--brand-strong);
+  padding: 16px 20px;
+  border: 1px solid var(--color-brand-200);
+}
+.hub-key.protected { color: var(--text); background: var(--soft); border-color: var(--line); }
+.hub-key > div, .hub-card .hub-row > div { flex: 1; }
+.hub-key p, .hub-event p, .hub-card p, .hub-form p { color: var(--muted); }
+.hub-key p { font-size: 13px; margin-top: 2px; }
+.hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.hub-card, .hub-log { border-radius: 15px; border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
+.hub-card { display: flex; flex-direction: column; gap: 14px; padding-top: 22px; }
+.hub-card > :not(footer) { margin-inline: 22px; }
+.hub-card h2, .hub-log h2 { font-size: 18px; }
+.hub-card .hub-row small { font-size: 13px; }
+.hub-symbol { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; flex: none; }
+.hub-symbol.whatsapp { color: #087848; background: #e4f8ef; }
+.hub-symbol.asaas { color: #185ac3; background: #e8f2ff; }
+.hub-symbol.esocial { color: #6941c6; background: var(--tint); }
+.hub-symbol.places { color: #ac4d10; background: #fff1dc; }
+.hub-note { font-size: 12px; color: var(--muted); justify-content: space-between; flex-wrap: wrap; gap: 4px; margin-top: auto; }
+.hub-note button.subtle { padding: 3px 0; font-size: 13px; min-height: 28px; gap: 6px; }
+.hub-card footer { background: var(--soft); border-top: 1px solid var(--line); padding: 13px 20px; gap: 10px; flex-wrap: wrap; }
+.hub-card footer button { padding: 7px 10px; min-height: 34px; font-size: 13px; }
+.hub-card footer button:nth-child(3) { margin-left: auto; color: var(--muted); }
+.hub-log > .hub-row { justify-content: space-between; padding: 20px; flex-wrap: wrap; }
+.hub-log > .hub-row > :last-child { min-width: min(220px, 100%); }
+.hub-event { display: grid; grid-template-columns: auto 1fr auto; align-items: center; padding: 16px 20px; gap: 15px; border-top: 1px solid var(--line); }
+.hub-event div:last-child { text-align: right; }
+.hub-event small, .hub-form small { display: block; }
+.hub-event p, .hub-event time { font-size: 13px; }
+.form-dialog:has(.hub-form) { width: min(560px, 94vw); }
+.hub-form label { min-width: 0; }
+.hub-form textarea { font-family: monospace; word-break: break-all; }
+.hub-form .hub-check { display: flex; flex-direction: row; gap: 10px; }
+.hub-rates, .hub-pair { display: grid; grid-template-columns: repeat(3,minmax(0, 1fr)); gap: 12px; }
+.hub-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hub-form input[type=range] { padding: 0; box-shadow: none; accent-color: var(--brand); }
+.hub-form input[type=file] { padding: 8px; height: auto; font-size: 13px; }
+.hub-form input::file-selector-button { color: var(--brand-strong); margin-right: 8px; font-weight: 600; cursor: pointer; }
+.hub-select { display: grid; gap: 7px; }
+.hub-select .switcher { width: 100%; margin: 0; }
+.hub-select .switcher button { flex: 1; width: auto; }
+.hub-event button.subtle { display: flex; margin-left: auto; padding: 4px 0; min-height: auto; font-size: 13px; }
+.hub-form button.hub-danger, .hub-event .hub-danger { color: var(--red); }
+@media (max-width: 1150px) and (min-width: 1001px), (max-width: 850px) {
+  .hub-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 560px) {
+  .hub-event button.subtle { margin-left: 0; }
+  .hub-key, .hub-card .hub-row { flex-wrap: wrap; gap: 10px; }
+  .hub-key { align-items: start; padding: 14px; }
+  .hub-key button { width: 100%; }
+  .hub-card { padding-top: 16px; }
+  .hub-card > :not(footer) { margin-inline: 14px; }
+  .hub-card footer { padding: 12px; gap: 6px; }
+  .hub-card footer button { padding: 6px; gap: 5px; }
+  .hub-pair { grid-template-columns: 1fr; }
+  .hub-event { grid-template-columns: auto 1fr; padding: 14px; gap: 6px 12px; }
+  .hub-event div:last-child { grid-column: 2; text-align: left; }
+  .hub-event small { display: inline; padding-left: 6px; }
+}

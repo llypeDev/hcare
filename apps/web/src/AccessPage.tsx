@@ -56,7 +56,7 @@ function AccessForm({ account, onClose, onSaved }: { account: Account, onClose: 
           </span>
         </li>)}
       </ul>
-      <small>Em Consulta a pessoa vê a tela sem os botões de alteração. Faturamento, Estoque, WhatsApp e Usuários não têm modo de consulta.</small>
+      <small>Em Consulta a pessoa vê a tela sem os botões de alteração. Faturamento, Estoque, WhatsApp, Usuários e Integrações não têm modo de consulta.</small>
       {error && <Message appearance="danger" role="alert">{error}</Message>}
       <div className="actions dialog-footer">
         <button type="button" className="subtle" disabled={saving} onClick={onClose}>Cancelar</button>
