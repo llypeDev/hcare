@@ -40,34 +40,77 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
   }, [])
   const [info, setInfo] = useState('')
   const [search, setSearch] = useState('')
-  const fields = useRef<HTMLFieldSetElement>(null)
-  // Sends the typed address to Nominatim only when the button is pressed.
+  const [cep, setCep] = useState('')
+  const [number, setNumber] = useState('')
+  const address = useRef<HTMLInputElement>(null)
+  const lastQuery = useRef(0)
+  // Nominatim allows one request per second. A street can have several segments,
+  // so with a CEP the match with the nearest postcode wins. Otherwise the first.
+  async function geocode(params: Record<string, string>, cep?: string) {
+    const wait = lastQuery.current + 1100 - Date.now()
+    if (wait > 0) await new Promise(done => setTimeout(done, wait))
+    lastQuery.current = Date.now()
+    const query = new URLSearchParams({ ...params, format: 'jsonv2', limit: cep ? '20' : '1', countrycodes: 'br', 'accept-language': 'pt-BR' })
+    if (reference?.latitude != null && reference.longitude != null) {
+      const { latitude: y, longitude: x } = reference
+      query.set('viewbox', [x - .5, y + .5, x + .5, y - .5].join(','))
+    }
+    const response = await fetch('https://nominatim.openstreetmap.org/search?' + query, { referrerPolicy: 'origin', signal: AbortSignal.timeout(15000) })
+    if (!response.ok) throw new Error()
+    const places: { lat: string, lon: string, display_name: string }[] = await response.json()
+    const gap = (text: string) => {
+      const code = /\b(\d{5})-(\d{3})\b/.exec(text)
+      return code ? Math.abs(Number(code[1] + code[2]) - Number(cep)) : Infinity
+    }
+    return cep ? places.sort((a, b) => gap(a.display_name) - gap(b.display_name))[0] : places[0]
+  }
+  function place(found: { lat: string, lon: string, display_name: string }, note: string) {
+    setLat(Number(found.lat).toFixed(6))
+    setLon(Number(found.lon).toFixed(6))
+    setShowPin(true)
+    setInfo('')
+    setSearch(note + found.display_name + '. Confira o marcador e clique no mapa para ajustar.')
+  }
+  const offline = 'Não foi possível consultar agora. Tente de novo ou marque a posição no mapa.'
+  // External lookups run only when a button is pressed.
   async function findAddress() {
-    const input = fields.current?.form?.elements.namedItem('address')
-    const address = input instanceof HTMLInputElement ? input.value.trim() : ''
-    if (!address) { setSearch('Preencha o endereço para localizar no mapa.'); return }
+    const text = address.current?.value.trim()
+    if (!text) { setSearch('Preencha o endereço ou o CEP para localizar no mapa.'); return }
     onBusy(true)
     setSearch('')
     try {
-      const query = new URLSearchParams({ q: address, format: 'jsonv2', limit: '1', countrycodes: 'br', 'accept-language': 'pt-BR' })
-      if (reference?.latitude != null && reference.longitude != null) {
-        const { latitude: y, longitude: x } = reference
-        query.set('viewbox', [x - .5, y + .5, x + .5, y - .5].join(','))
-      }
-      const response = await fetch('https://nominatim.openstreetmap.org/search?' + query, { referrerPolicy: 'origin', signal: AbortSignal.timeout(15000) })
-      if (!response.ok) throw new Error()
-      const [place]: { lat: string, lon: string, display_name: string }[] = await response.json()
+      const found = await geocode({ q: text })
       if (!mounted.current) return
-      if (place) {
-        setLat(Number(place.lat).toFixed(6))
-        setLon(Number(place.lon).toFixed(6))
-        setShowPin(true)
-        setInfo('')
-        setSearch('Encontrado: ' + place.display_name + '. Confira o marcador e clique no mapa para ajustar.')
-      } else setSearch('Endereço não encontrado. Inclua número, bairro e cidade ou marque a posição no mapa.')
-    } catch {
-      if (mounted.current) setSearch('Não foi possível consultar o endereço agora. Tente de novo ou marque a posição no mapa.')
-    }
+      if (found) place(found, 'Encontrado: ')
+      else setSearch('Endereço não encontrado. Informe o CEP ou marque a posição no mapa.')
+    } catch { if (mounted.current) setSearch(offline) }
+    onBusy(false)
+  }
+  async function findCep() {
+    const digits = cep.replace(/\D/g, '')
+    if (digits.length !== 8) { setSearch('Informe um CEP com 8 dígitos.'); return }
+    onBusy(true)
+    setSearch('')
+    try {
+      const response = await fetch('https://viacep.com.br/ws/' + digits + '/json/', { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) })
+      if (!response.ok) throw new Error()
+      const data: { erro?: unknown, logradouro?: string, bairro?: string, localidade?: string, uf?: string } = await response.json()
+      if (!mounted.current) return
+      if (data.erro || !data.localidade || !data.uf) { setSearch('CEP não encontrado. Confira os números.'); onBusy(false); return }
+      const street = [data.logradouro, number.trim()].filter(Boolean).join(', ')
+      const city = data.localidade + ' - ' + data.uf
+      if (address.current) {
+        address.current.value = [[street, data.bairro].filter(Boolean).join(' - '), city, digits.slice(0, 5) + '-' + digits.slice(5)].filter(Boolean).join(', ')
+      }
+      const area = { city: data.localidade, state: data.uf, country: 'Brasil' }
+      let exact = true
+      let found = data.logradouro ? await geocode({ ...area, street: [number.trim(), data.logradouro].filter(Boolean).join(' ') }, digits) : undefined
+      if (!found && data.logradouro && number.trim()) found = await geocode({ ...area, street: data.logradouro }, digits)
+      if (!found) { exact = false; found = await geocode(area) }
+      if (!mounted.current) return
+      if (found) place(found, exact ? 'Endereço preenchido. Marcador em: ' : 'Endereço preenchido, mas a rua não está no mapa. Marcador aproximado em: ')
+      else setSearch('Endereço preenchido pelo CEP. Marque a posição no mapa.')
+    } catch { if (mounted.current) setSearch(offline) }
     onBusy(false)
   }
   const valid = lat !== '' && lon !== '' && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lon)) <= 180
@@ -84,7 +127,16 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
     } else setInfo('Localização indisponível. Confira a permissão ou preencha as coordenadas manualmente.')
     onBusy(false)
   }
-  return <fieldset disabled={saving} ref={fields}>
+  return <fieldset disabled={saving}>
+    <div className="cep-row">
+      <label>CEP<input inputMode="numeric" autoComplete="postal-code" placeholder="00000-000" maxLength={9} readOnly={busy} value={cep}
+        onChange={e => setCep(e.target.value.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2'))}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) void findCep() } }} /></label>
+      <label>Número<input inputMode="numeric" maxLength={10} readOnly={busy} value={number} onChange={e => setNumber(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) void findCep() } }} /></label>
+      <button type="button" disabled={busy} onClick={findCep}><Icon name="search" />{busy ? 'Buscando…' : 'Buscar CEP'}</button>
+    </div>
+    <label>Endereço<input name="address" ref={address} defaultValue={entry?.address} readOnly={busy} /></label>
     <button type="button" disabled={busy} onClick={findAddress}><Icon name="location" />Localizar endereço no mapa</button>
     {search && <small role="status">{search}</small>}
     <div className="geo-pair">

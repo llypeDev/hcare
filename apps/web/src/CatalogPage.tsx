@@ -102,7 +102,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
           <label>Telefone<input name="phone" type="tel" placeholder="(51) 99999-0000" defaultValue={editing?.phone} disabled={saving} />
             <small>Usado para pedir a confirmação do plantão pelo WhatsApp.</small></label>
           <label>Função<input name="role" placeholder="Ex.: Técnico de enfermagem" defaultValue={editing?.role} disabled={saving} /></label>
-        </> : <label>Endereço<input name="address" defaultValue={editing?.address} disabled={saving} /></label>}
+        </> : null}
         {!isProfessional && <LocationSettings startPin={alternate} entry={editing} reference={reference}
           saving={saving} busy={busy} onBusy={setBusy} />}
         {error && <Message appearance="danger" role="alert">{error}</Message>}
