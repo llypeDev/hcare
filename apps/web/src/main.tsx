@@ -97,7 +97,7 @@ function App() {
       {page === 'billing' ? <BillingPage /> : page === 'stock' ? <StockPage /> :
         page === 'time' ? <TimePage worker={worker} startAlerts={startAlerts} /> : page === 'shifts' ? <Today openCoverage={() => setPage('coverage')}
         openAlerts={() => { setStartAlerts(true); setPage('time') }} /> : page === 'week' ? <WeeklySchedule /> :
-        page === 'coverage' ? <CoveragePage /> : page === 'users' ? <UsersPage /> : page === 'whatsapp' ? <WhatsAppPage /> : <CatalogPage kind={page} />}
+        page === 'coverage' ? <CoveragePage /> : page === 'users' ? <UsersPage /> : page === 'whatsapp' ? <WhatsAppPage /> : <CatalogPage key={page} kind={page} />}
     </main>
   </div>
 }

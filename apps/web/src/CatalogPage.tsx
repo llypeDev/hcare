@@ -22,7 +22,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const [editing, setEditing] = useState<Entry | null>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [alternate, setAlternate] = useState(isProfessional)
+  const [alternate, setAlternate] = useState(true)
   const [role, setRole] = useState('')
   const [busy, setBusy] = useState(false)
   const reference = entries.find(site => site.latitude != null && site.longitude != null)
