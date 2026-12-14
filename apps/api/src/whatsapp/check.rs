@@ -1,5 +1,5 @@
 //! Read-only diagnostics for attendance alerts. Never starts the server or opens the DB.
-use super::{client, phone, setting};
+use super::{Provider, client, phone, setting, wppconnect::Gateway};
 use serde_json::Value;
 
 const REQUIRED: &[&str] = &[
@@ -12,12 +12,56 @@ const REQUIRED: &[&str] = &[
     "WHATSAPP_ALERT_TEMPLATE",
 ];
 
+const SIDECAR: &[&str] = &[
+    "WPPCONNECT_URL",
+    "WPPCONNECT_SECRET_KEY",
+    "WPPCONNECT_WEBHOOK_TOKEN",
+    "WHATSAPP_ALERT_PHONE",
+];
+
+/// The unofficial provider only has settings and a paired session to check.
+async fn run_sidecar(online: bool) -> Result<(), &'static str> {
+    let mut ok = true;
+    println!("Configuração do WhatsApp pelo wppconnect-server");
+    for &key in SIDECAR {
+        if setting(key).is_ok() {
+            println!("OK        {key}");
+        } else {
+            ok = false;
+            println!("PENDENTE  {key} ausente ou inválido");
+        }
+    }
+    let gateway = Gateway::configured().ok().filter(|_| ok);
+    let Some(gateway) = gateway else {
+        return Err("Revise as variáveis pendentes. Nenhuma consulta externa foi feita.");
+    };
+    if !online {
+        println!("Formato local conferido. Use --online para consultar a sessão sem enviar mensagens.");
+        return Ok(());
+    }
+    let client = client().map_err(|(_, message)| message)?;
+    let state = gateway.get(&client, "status-session").await;
+    let state = state.ok_or("O wppconnect-server não respondeu. Confira WPPCONNECT_URL e WPPCONNECT_SECRET_KEY.")?;
+    if state["status"] != "CONNECTED" {
+        println!("PENDENTE  Sessão do WhatsApp — pareie o número em Ponto → Alertas");
+        return Err("A sessão ainda não está conectada. Nenhuma mensagem foi enviada.");
+    }
+    println!("OK        Sessão do WhatsApp conectada");
+    println!("Leitura concluída. Confira também o WEBHOOK_URL do wppconnect-server. Nenhuma mensagem enviada.");
+    Ok(())
+}
+
 pub async fn run(args: &[String]) -> Result<(), &'static str> {
     let online = match args {
         [] => false,
-        [flag] if flag == "--meta" => true,
-        _ => return Err("Uso: homecare-api check-whatsapp [--meta]"),
+        [flag] if flag == "--meta" || flag == "--online" => true,
+        _ => return Err("Uso: homecare-api check-whatsapp [--online]"),
     };
+    match Provider::configured() {
+        Ok(Provider::Meta) => (),
+        Ok(Provider::Wppconnect) => return run_sidecar(online).await,
+        Err(_) => return Err("WHATSAPP_PROVIDER deve ser meta ou wppconnect."),
+    }
     let mut ok = true;
     let ids = ["WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_APP_ID"];
     println!("Configuração dos alertas de ponto");
@@ -34,7 +78,7 @@ pub async fn run(args: &[String]) -> Result<(), &'static str> {
     }
     if !online {
         println!(
-            "Formato local conferido. Use --meta para consultar a conta sem enviar mensagens."
+            "Formato local conferido. Use --online para consultar a conta sem enviar mensagens."
         );
         return Ok(());
     }

@@ -1,6 +1,7 @@
 use super::super::tests::webhook;
 use super::*;
 use axum::{Router, routing::post};
+use serde_json::{Value, json};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -15,11 +16,19 @@ async fn setup(pool: &PgPool) -> Channel {
          VALUES (1,1,'Ana','Casa',now()-interval '15 minutes',now()+interval '2 hours');"
     ).execute(pool).await.unwrap();
     Channel {
-        url: "http://127.0.0.1:0".into(),
-        access: "test".into(),
+        route: meta("http://127.0.0.1:0"),
+        provider: Provider::Meta,
         recipient: "5511000000000".into(),
-        template: "alerta_ponto".into(),
+        template: Some("alerta_ponto".into()),
         key: "test-key".into(),
+    }
+}
+
+fn meta(url: &str) -> Route {
+    Route::Meta {
+        url: url.into(),
+        access: "test".into(),
+        template: "alerta_ponto".into(),
     }
 }
 
@@ -86,7 +95,7 @@ async fn coordination_notifications(pool: PgPool) {
         StatusCode::PRECONDITION_FAILED
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    c.url = format!("http://{}/messages", listener.local_addr().unwrap());
+    c.route = meta(&format!("http://{}/messages", listener.local_addr().unwrap()));
     let count = Arc::new(AtomicUsize::new(0));
     let calls = count.clone();
     let fake = Router::new().route(
@@ -166,7 +175,7 @@ async fn coordination_notifications(pool: PgPool) {
     assert_eq!(state(&pool).await, "cancelled");
     let next = reserve(&pool, &c).await.unwrap().unwrap();
     assert_eq!(next.kind, "confirmed");
-    let payload = body(&c, &next).to_string();
+    let payload = content(&next).text();
     assert!(payload.contains("Falta confirmada"));
     assert!(!payload.contains("Nota que"));
     change_channel(&pool, Some(&c), 1, change(false, 1))
@@ -183,7 +192,7 @@ async fn recoverable_and_ambiguous_delivery(pool: PgPool) {
     let mut c = setup(&pool).await;
     activate(&pool, &c).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    c.url = format!("http://{}/messages", listener.local_addr().unwrap());
+    c.route = meta(&format!("http://{}/messages", listener.local_addr().unwrap()));
     let count = Arc::new(AtomicUsize::new(0));
     let calls = count.clone();
     let fake = Router::new().route(

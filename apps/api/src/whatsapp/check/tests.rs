@@ -14,6 +14,11 @@ fn config_formats_match_sender_requirements() {
         ("WHATSAPP_ALERT_PHONE", "+55 (11) 99999-0000", "11999990000"),
         ("WHATSAPP_ACCESS_TOKEN", "abc123", "abc\n123"),
         ("WHATSAPP_ALERT_TEMPLATE", "alerta_ponto", "Alerta de ponto"),
+        ("WHATSAPP_PROVIDER", "wppconnect", "baileys"),
+        ("WPPCONNECT_URL", "http://wppconnect:21465", "wppconnect:21465"),
+        ("WPPCONNECT_SESSION", "homecare", "home/care"),
+        ("WPPCONNECT_SECRET_KEY", "k3y-Segura_1", "THISISMYSECURETOKEN"),
+        ("WPPCONNECT_WEBHOOK_TOKEN", "abcdefghijklmnopqrstuvwx", "curto"),
     ] {
         assert!(valid_setting(name, good));
         assert!(!valid_setting(name, bad));

@@ -301,6 +301,11 @@ async fn login_and_profiles(pool: PgPool) {
         assert_eq!(call(&pool,method,channel,"",None).await.status(),StatusCode::UNAUTHORIZED);
         assert_eq!(call(&pool,method,channel,&dp,None).await.status(),StatusCode::FORBIDDEN);
     }
+    let pairing = "/api/whatsapp/session";
+    for method in ["GET","POST"] {
+        assert_eq!(call(&pool,method,pairing,"",None).await.status(),StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&pool,method,pairing,&dp,None).await.status(),StatusCode::FORBIDDEN);
+    }
     let info=body(call(&pool,"GET",channel,&coord,None).await).await;
     assert_eq!(info["enabled"],false);
     assert_eq!(info["history"],json!([]));
@@ -337,6 +342,11 @@ async fn login_and_profiles(pool: PgPool) {
 
     // The WhatsApp webhook keeps its own verification and needs no session.
     let webhook = call(&pool, "POST", "/webhooks/whatsapp", "", Some(json!({}))).await;
+    assert_ne!(webhook.status(), StatusCode::UNAUTHORIZED);
+    // The unofficial provider's webhook is closed unless that provider and its token are set.
+    let event = Some(json!({"event":"onmessage","session":"homecare"}));
+    let webhook = call(&pool, "POST", "/webhooks/wppconnect/wrong-token", "", event).await;
+    assert!(webhook.status().is_client_error() || webhook.status().is_server_error());
     assert_ne!(webhook.status(), StatusCode::UNAUTHORIZED);
 }
 

@@ -1,18 +1,18 @@
-use super::{Error, Submission, client, phone, setting, submit};
+use super::{Content, Error, Provider, Route, Submission, client, phone, setting, wppconnect};
 use crate::auth::CurrentUser;
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::PgPool;
 use std::time::Duration;
 
 struct Channel {
-    url: String,
-    access: String,
+    route: Route,
+    provider: Provider,
     recipient: String,
-    template: String,
+    /// Only the official provider sends through an approved model.
+    template: Option<String>,
     key: String,
 }
 
@@ -20,24 +20,33 @@ impl Channel {
     fn configured() -> Option<Self> {
         let raw = setting("WHATSAPP_ALERT_PHONE").ok()?;
         let recipient = phone(&raw)?;
-        let template = setting("WHATSAPP_ALERT_TEMPLATE").ok()?;
-        let account = setting("WHATSAPP_PHONE_NUMBER_ID").ok()?;
-        let version = setting("WHATSAPP_GRAPH_VERSION").ok()?;
-        let access = setting("WHATSAPP_ACCESS_TOKEN").ok()?;
-        let secret = setting("WHATSAPP_APP_SECRET").ok()?;
-        setting("WHATSAPP_VERIFY_TOKEN").ok()?;
-        // Binding authorization to the account, number and model prevents a config
-        // change from silently forwarding a previous opt-in to a different target.
+        let provider = Provider::configured().ok()?;
+        let (route, template, secret, target) = match provider {
+            Provider::Meta => {
+                let template = setting("WHATSAPP_ALERT_TEMPLATE").ok()?;
+                let account = setting("WHATSAPP_PHONE_NUMBER_ID").ok()?;
+                let version = setting("WHATSAPP_GRAPH_VERSION").ok()?;
+                let access = setting("WHATSAPP_ACCESS_TOKEN").ok()?;
+                let secret = setting("WHATSAPP_APP_SECRET").ok()?;
+                setting("WHATSAPP_VERIFY_TOKEN").ok()?;
+                let url = format!("https://graph.facebook.com/{version}/{account}/messages");
+                let target = format!("{account}:{recipient}:{template}");
+                let route = Route::Meta { url, access, template: template.clone() };
+                (route, Some(template), secret, target)
+            }
+            Provider::Wppconnect => {
+                let gateway = wppconnect::Gateway::configured().ok()?;
+                let secret = setting("WPPCONNECT_WEBHOOK_TOKEN").ok()?;
+                let target = format!("wppconnect:{}:{recipient}", gateway.base);
+                (Route::Wppconnect(gateway), None, secret, target)
+            }
+        };
+        // Binding authorization to the provider, account, number and model prevents a
+        // config change from silently forwarding a previous opt-in to a different target.
         let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).ok()?;
-        mac.update(format!("{account}:{recipient}:{template}").as_bytes());
+        mac.update(target.as_bytes());
         let key = hex::encode(mac.finalize().into_bytes());
-        Some(Self {
-            url: format!("https://graph.facebook.com/{version}/{account}/messages"),
-            access,
-            recipient,
-            template,
-            key,
-        })
+        Some(Self { route, provider, recipient, template, key })
     }
 
     fn suffix(&self) -> &str {
@@ -57,6 +66,7 @@ struct History {
 
 #[derive(Serialize)]
 pub struct Status {
+    provider: Option<&'static str>,
     enabled: bool,
     revision: i32,
     key: Option<String>,
@@ -90,11 +100,12 @@ pub async fn status(State(pool): State<PgPool>) -> Result<Json<Status>, Error> {
     .map_err(db)?;
     let key = config.as_ref().map(|c| c.key.clone());
     Ok(Json(Status {
+        provider: config.as_ref().map(|c| c.provider.name()),
         enabled: key.is_some() && current == key,
         revision,
         key,
         suffix: config.as_ref().map(|c| c.suffix().to_owned()),
-        template: config.map(|c| c.template),
+        template: config.and_then(|c| c.template),
         history,
     }))
 }
@@ -208,7 +219,7 @@ async fn reserve(pool: &PgPool, channel: &Channel) -> Result<Option<Attempt>, sq
     ).bind(&channel.key).bind(channel.suffix()).fetch_optional(pool).await
 }
 
-fn body(channel: &Channel, attempt: &Attempt) -> Value {
+fn content(attempt: &Attempt) -> Content<'_> {
     let label = match attempt.kind.as_str() {
         "waiting" => "Entrada pendente",
         "possible" => "Possível falta, aguardando conferência",
@@ -217,17 +228,7 @@ fn body(channel: &Channel, attempt: &Attempt) -> Value {
         "confirmed" => "Falta confirmada pela coordenação",
         _ => unreachable!("tipo de alerta validado pelo banco"),
     };
-    json!({
-        "messaging_product":"whatsapp","type":"template","to":channel.recipient,
-        "biz_opaque_callback_data":attempt.token,
-        "template":{"name":channel.template,"language":{"code":"pt_BR"},"components":[
-            {"type":"body","parameters":[
-                {"type":"text","text":attempt.shift_id.to_string()},
-                {"type":"text","text":attempt.start},
-                {"type":"text","text":label}
-            ]}
-        ]}
-    })
+    Content::Alert { shift: attempt.shift_id, start: &attempt.start, label }
 }
 
 async fn deliver_one(
@@ -262,13 +263,10 @@ async fn deliver(
     .fetch_one(pool)
     .await?;
     let (state, message, retry) = if current {
-        match submit(
-            client,
-            &channel.url,
-            &channel.access,
-            &body(channel, &attempt),
-        )
-        .await
+        match channel
+            .route
+            .submit(client, &channel.recipient, &attempt.token, &content(&attempt))
+            .await
         {
             Submission::Accepted { message, .. } => ("sent", Some(message), false),
             Submission::NotConnected | Submission::Limited => ("failed", None, true),

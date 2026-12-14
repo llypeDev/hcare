@@ -14,5 +14,26 @@ services:
       interval: 3s
       timeout: 3s
       retries: 15
+  # Opcional: WhatsApp sem a API oficial. Veja docs/whatsapp-wppconnect.md.
+  # Suba com: docker compose --profile whatsapp up -d
+  wppconnect:
+    profiles: [whatsapp]
+    image: wppconnect/wppconnect-server:2.10.110
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${WPPCONNECT_SECRET_KEY:-}
+      # A API local escuta na máquina. No Linux, use API_ADDR=0.0.0.0:3001.
+      WEBHOOK_URL: http://host.docker.internal:3001/webhooks/wppconnect/${WPPCONNECT_WEBHOOK_TOKEN:-}
+      WEBHOOK_AUTO_DOWNLOAD_MAX_SIZE: "1"
+      MANAGER_ENABLED: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:21465:21465"
+    volumes:
+      - wppconnect_tokens:/usr/src/wpp-server/tokens
+      - wppconnect_user_data:/usr/src/wpp-server/userDataDir
 volumes:
   postgres_data:
+  wppconnect_tokens:
+  wppconnect_user_data:

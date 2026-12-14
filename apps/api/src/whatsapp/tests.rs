@@ -24,6 +24,14 @@ pub(super) async fn webhook(pool: &PgPool, mut value: Value) {
     .unwrap();
 }
 
+fn meta(url: &str) -> Route {
+    Route::Meta {
+        url: url.into(),
+        access: "dummy".into(),
+        template: "confirmacao_plantao".into(),
+    }
+}
+
 #[test]
 fn phone_normalization() {
     assert_eq!(phone("(11) 98765-4321").as_deref(), Some("5511987654321"));
@@ -58,7 +66,7 @@ async fn unreachable_provider_allows_retry(pool: PgPool) {
             phone: "(11) 00000-0000".into(),
             authorized: true,
         };
-        let error = dispatch(&pool, id, input, &url, "dummy", "confirmacao_plantao")
+        let error = dispatch(&pool, id, input, &meta(&url))
             .await
             .unwrap_err();
         assert_eq!(error.0, StatusCode::BAD_GATEWAY);
@@ -105,7 +113,8 @@ async fn local_confirmation_flow(pool: PgPool) {
             phone: "(11) 00000-0000".into(),
             authorized: true,
         };
-        let send = || dispatch(&pool, id, input(), &url, "dummy", "confirmacao_plantao");
+        let route = meta(&url);
+        let send = || dispatch(&pool, id, input(), &route);
         assert_eq!(send().await.unwrap(), StatusCode::ACCEPTED);
         assert_eq!(send().await.unwrap_err().0, StatusCode::CONFLICT);
         let (token, message): (String, String) =

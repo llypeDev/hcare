@@ -75,7 +75,8 @@ O painel usa [Untitled UI React](https://www.untitledui.com/react), Tailwind CSS
 | [geolocation.rs](apps/api/src/geolocation.rs), [Geolocation.tsx](apps/web/src/Geolocation.tsx) | Cadastro de referência e comparação pontual com a precisão reportada. |
 | [alerts.rs](apps/api/src/alerts.rs), [AttendanceAlerts.tsx](apps/web/src/AttendanceAlerts.tsx) | Alertas recalculados pela escala e primeira entrada válida, atalho em Hoje e conferência pela coordenação. |
 | [notifications.rs](apps/api/src/whatsapp/notifications.rs), [AlertWhatsApp.tsx](apps/web/src/AlertWhatsApp.tsx) | Ativação explícita para um destino mascarado, processamento no servidor e histórico de entregas. Confira o [procedimento de ativação](README.md#avisos-de-ponto-pelo-whatsapp). |
-| [whatsapp.rs](apps/api/src/whatsapp.rs), [tests.rs](apps/api/src/whatsapp/tests.rs) | Envio à Graph API, autenticação do webhook, aplicação dos retornos e teste com servidor HTTP local. |
+| [whatsapp.rs](apps/api/src/whatsapp.rs), [tests.rs](apps/api/src/whatsapp/tests.rs) | Escolha do provedor, envio à Graph API, autenticação do webhook, aplicação dos retornos e teste com servidor HTTP local. |
+| [wppconnect.rs](apps/api/src/whatsapp/wppconnect.rs), [tests.rs](apps/api/src/whatsapp/wppconnect/tests.rs) | Provedor não oficial: envio de texto pelo wppconnect-server, webhook com token, respostas digitadas e pareamento por código QR. |
 | [Entrada do painel](apps/web/src/main.tsx), [package.json](apps/web/package.json), [vite.config.ts](apps/web/vite.config.ts) | Navegação por estado React, tela de hoje, tema, dependências e proxy. React 19, TypeScript 5 e Vite 7. |
 | [CatalogPage.tsx](apps/web/src/CatalogPage.tsx), [catalog.ts](apps/web/src/catalog.ts) | Formulários, listas e carregamento de opções de profissionais e locais. |
 | [WeeklySchedule.tsx](apps/web/src/WeeklySchedule.tsx), [ShiftForm.tsx](apps/web/src/ShiftForm.tsx) | Grade, segmentação por dia, filtros, estados de confirmação e diálogo de ações sobre plantões. |
@@ -154,6 +155,8 @@ As rotas administrativas exigem sessão criada por `POST /api/auth/login` e guar
 | `DELETE /api/shifts/{id}/future` | Corpo JSON com `version` e `confirmation`. A prévia é uma lista de ocorrências. A confirmação precisa corresponder ao conjunto vigente. |
 | `POST /api/shifts/{id}/confirmation` | Corpo com `version`, `phone` e `authorized`. Envia para o telefone conferido no cadastro. Resposta `202` indica aceite da solicitação pela API da Meta. |
 | `GET /webhooks/whatsapp`, `POST /webhooks/whatsapp` | GET responde ao desafio de verificação; POST valida assinatura e processa eventos do número remetente configurado. |
+| `POST /webhooks/wppconnect/{token}` | Eventos do wppconnect-server. Exige `WHATSAPP_PROVIDER=wppconnect` e o token de `WPPCONNECT_WEBHOOK_TOKEN`. Processa `onack` e `onmessage` da sessão configurada. |
+| `GET/POST /api/whatsapp/session` | Apenas coordenação. O GET retorna provedor, estado da sessão e o código QR durante o pareamento. O POST inicia a sessão no wppconnect-server. |
 
 **Interpretação dos retornos.** Nas operações de escala, `409` pode ser um fluxo normal de prévia ou conflito. O formato da resposta é específico de cada rota. `412` indica referência desatualizada e `422` aparece em validações de negócio. No envio de WhatsApp, `409` também cobre solicitação já existente, telefone alterado ou plantão que mudou/já começou. Consulte a mensagem do backend antes de sugerir uma nova tentativa.
 
@@ -174,6 +177,16 @@ As rotas administrativas exigem sessão criada por `POST /api/auth/login` e guar
 **Dependências externas em aberto.** Configurar a conta remetente, o modelo aprovado, o callback HTTPS, a assinatura do campo `messages` e um destinatário autorizado para o piloto. As seis variáveis de confirmação estão no [.env.example](.env.example): `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` e `WHATSAPP_TEMPLATE`. Os valores reais pertencem ao ambiente privado do backend. O proxy do Vite só encaminha `/api`; a exposição externa pretendida é **somente** de `/webhooks/whatsapp` via HTTPS. A sessão de implementação usou um provedor simulado e nenhum telefone real recebeu mensagem. [Procedimento e texto do modelo](README.md#ativar-a-conta-da-empresa)
 
 **Limites operacionais.** O envio exige ação da coordenação por ocorrência. A autorização de contato é declarada no formulário a cada envio. Ainda falta gestão persistente de opt-in/opt-out. O código não agenda lembretes nem concilia automaticamente envios indefinidos. A recusa válida aparece na fila de Coberturas sem disparar ofertas aos candidatos. Não há geolocalização nem foto nesse fluxo. O template atual leva apenas os horários, sem nome ou endereço do paciente.
+
+### Provedor não oficial (wppconnect-server)
+
+Em **14/12/2026** foi adicionado um segundo provedor, escolhido por `WHATSAPP_PROVIDER=wppconnect`. O padrão continua sendo a API oficial. [Guia de configuração](docs/whatsapp-wppconnect.md).
+
+- **Envio.** `Route` em [whatsapp.rs](apps/api/src/whatsapp.rs) decide entre o template da Meta e o texto livre. A reserva no banco, os estados e as novas tentativas são os mesmos.
+- **Identificador.** `message_id` guarda só o trecho final do ID da mensagem, porque o WhatsApp alterna o identificador da conversa entre telefone e LID de um evento para outro.
+- **Resposta.** Sem botões, o profissional digita **1** ou **2**. A resposta em cima do pedido identifica o plantão pelo `message_id`. A resposta solta só vale com um único pedido em aberto para o número. Remetentes em LID são resolvidos pelo endpoint `contact/pn-lid` do serviço.
+- **Webhook.** O serviço não assina os eventos. A proteção é o token no caminho, comparado em tempo constante, e a conferência do nome da sessão.
+- **Pendente.** Envio e resposta reais com um chip pareado. Os testes usam um serviço HTTP simulado.
 
 ### Avisos de ponto pelo WhatsApp
 

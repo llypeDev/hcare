@@ -73,6 +73,17 @@ Os dois limites são configuráveis por local em **Locais**. Mudanças recalcula
 
 [Configurar local](docs/previas/configurar-local.png) · [Localização no celular](docs/previas/localizacao-ponto.png) · [Alertas do dia](docs/previas/alertas.png)
 
+## Provedor do WhatsApp
+
+A variável `WHATSAPP_PROVIDER` escolhe por onde as mensagens saem. Confirmações de plantão e avisos de ponto usam o mesmo provedor.
+
+| Valor | Como funciona | Guia |
+| --- | --- | --- |
+| `meta` (padrão) | API oficial da Meta, com modelos aprovados, botões e webhook assinado. | [WhatsApp Business](docs/whatsapp-business.md) |
+| `wppconnect` | Serviço [wppconnect-server](https://github.com/wppconnect-team/wppconnect-server) com um número pareado por código QR. Texto livre e resposta digitada, sem cadastro na Meta. Não oficial: o número pode ser bloqueado. | [wppconnect-server](docs/whatsapp-wppconnect.md) |
+
+As duas seções abaixo descrevem a ativação pela API oficial. Com `wppconnect`, a operação no painel é a mesma e a configuração segue o guia próprio.
+
 ## Avisos de ponto pelo WhatsApp
 
 **Primeiro cadastro da empresa** — siga o [guia de configuração do WhatsApp Business](docs/whatsapp-business.md) para criar a conta, cadastrar o número, preparar o webhook e testar sem enviar mensagens.
@@ -108,7 +119,7 @@ O profissional anterior permanece na escala até a troca. A substituição alter
 
 ## Confirmação de plantão pelo WhatsApp
 
-Na **Escala semanal**, abra um plantão futuro já salvo e escolha **Solicitar confirmação pelo WhatsApp**. Confira o destinatário, o horário e a autorização de contato. O envio é manual por ocorrência. A escala recebe as respostas dos botões **Confirmar** e **Recusar** e atualiza a situação a cada 20 segundos enquanto houver solicitações em aberto na semana exibida. O aceite registra o compromisso com a escala.
+Na **Escala semanal**, abra um plantão futuro já salvo e escolha **Solicitar confirmação pelo WhatsApp**. Confira o destinatário, o horário e a autorização de contato. O envio é manual por ocorrência. A escala recebe as respostas dos botões **Confirmar** e **Recusar** (ou, com o wppconnect-server, as respostas digitadas **1** e **2**) e atualiza a situação a cada 20 segundos enquanto houver solicitações em aberto na semana exibida. O aceite registra o compromisso com a escala.
 
 ### Ativar a conta da empresa
 
@@ -207,8 +218,9 @@ Produção em `https://hcare.llypedev.com.br`, no projeto **Homecare** do Dokplo
 | --- | --- |
 | `homecare-db` | PostgreSQL 17 gerenciado pelo Dokploy, acessível só pela rede interna. |
 | `homecare-app` | Imagem única construída pelo `Dockerfile` da raiz. A API escuta na porta 3001 e também serve o painel compilado (`STATIC_DIR`). |
+| `wppconnect` (opcional) | Imagem `wppconnect/wppconnect-server`, só na rede interna, usada quando `WHATSAPP_PROVIDER=wppconnect`. |
 
-O `Dockerfile` já define `API_ADDR=0.0.0.0:3001`, `STATIC_DIR=/srv/web` e `COOKIE_SECURE=true`. A única variável obrigatória no Dokploy é `DATABASE_URL`, com o valor de **Internal Connection URL** do serviço `homecare-db`. As variáveis `WHATSAPP_*` são opcionais. As migrações rodam na inicialização.
+O `Dockerfile` já define `API_ADDR=0.0.0.0:3001`, `STATIC_DIR=/srv/web` e `COOKIE_SECURE=true`. A única variável obrigatória no Dokploy é `DATABASE_URL`, com o valor de **Internal Connection URL** do serviço `homecare-db`. As variáveis `WHATSAPP_*` e `WPPCONNECT_*` são opcionais. As migrações rodam na inicialização.
 
 O serviço `homecare-app` está ligado ao repositório `llypeDev/hcare` no GitHub, branch `main`, com implantação automática a cada push. O build usa o `Dockerfile` da raiz.
 

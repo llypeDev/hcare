@@ -13,6 +13,7 @@ use std::{collections::HashMap, env, time::Duration};
 
 pub mod check;
 pub mod notifications;
+pub mod wppconnect;
 
 type Error = (StatusCode, &'static str);
 fn valid_setting(name: &str, value: &str) -> bool {
@@ -29,15 +30,115 @@ fn valid_setting(name: &str, value: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
         "WHATSAPP_ALERT_PHONE" => value.starts_with('+') && phone(value).is_some(),
         "WHATSAPP_ACCESS_TOKEN" => value.bytes().all(|c| c.is_ascii_graphic()),
+        "WHATSAPP_PROVIDER" => matches!(value, "meta" | "wppconnect"),
+        "WPPCONNECT_URL" => (value.starts_with("http://") || value.starts_with("https://"))
+            && value.bytes().all(|c| c.is_ascii_graphic()),
+        // These three travel in URL paths, so keep them to unreserved characters.
+        "WPPCONNECT_SESSION" => path_safe(value),
+        "WPPCONNECT_SECRET_KEY" => path_safe(value) && value != "THISISMYSECURETOKEN",
+        "WPPCONNECT_WEBHOOK_TOKEN" => path_safe(value) && value.len() >= 24,
         _ => true,
     }
 }
 
+fn path_safe(value: &str) -> bool {
+    value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+}
+
+const PENDING: Error = (
+    StatusCode::SERVICE_UNAVAILABLE,
+    "Integração do WhatsApp pendente. Configure o provedor e o webhook no servidor.",
+);
+
 fn setting(name: &str) -> Result<String, Error> {
-    env::var(name).ok().filter(|v| valid_setting(name, v)).ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Integração do WhatsApp pendente. Configure a conta Meta e o webhook no servidor.",
-    ))
+    env::var(name).ok().filter(|v| valid_setting(name, v)).ok_or(PENDING)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Provider {
+    Meta,
+    Wppconnect,
+}
+
+impl Provider {
+    /// The official Cloud API stays the default, so existing deployments keep working.
+    fn configured() -> Result<Self, Error> {
+        match env::var("WHATSAPP_PROVIDER") {
+            Err(_) => Ok(Self::Meta),
+            Ok(value) if value.is_empty() || value == "meta" => Ok(Self::Meta),
+            Ok(value) if value == "wppconnect" => Ok(Self::Wppconnect),
+            Ok(_) => Err(PENDING),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Meta => "meta",
+            Self::Wppconnect => "wppconnect",
+        }
+    }
+}
+
+/// What a message says, independent of the provider that carries it.
+enum Content<'a> {
+    Confirmation { start: &'a str, end: &'a str },
+    Alert { shift: i32, start: &'a str, label: &'a str },
+}
+
+impl Content<'_> {
+    /// Free text for the unofficial provider. Without buttons, the answer is a typed reply.
+    fn text(&self) -> String {
+        match self {
+            Self::Confirmation { start, end } => format!(
+                "*Homecare — confirmação de plantão*\n\nSeu plantão está previsto de {start} até {end} (horário de São Paulo). Você pode assumir esse plantão?\n\nResponda *1* para confirmar ou *2* para recusar. Se houver mais de um pedido em aberto, responda em cima da mensagem do plantão desejado."
+            ),
+            Self::Alert { shift, start, label } => format!(
+                "Alerta de ponto do plantão {shift}, com início previsto em {start} (São Paulo). {label}. Consulte Ponto → Alertas no Homecare."
+            ),
+        }
+    }
+}
+
+/// Where a kind of message goes. Built per request, so each one sees the current settings.
+enum Route {
+    Meta { url: String, access: String, template: String },
+    Wppconnect(wppconnect::Gateway),
+}
+
+impl Route {
+    fn confirmation() -> Result<Self, Error> {
+        match Provider::configured()? {
+            Provider::Wppconnect => Ok(Self::Wppconnect(wppconnect::Gateway::configured()?)),
+            Provider::Meta => {
+                let access = setting("WHATSAPP_ACCESS_TOKEN")?;
+                let account = setting("WHATSAPP_PHONE_NUMBER_ID")?;
+                let version = setting("WHATSAPP_GRAPH_VERSION")?;
+                let template = setting("WHATSAPP_TEMPLATE")?;
+                setting("WHATSAPP_APP_SECRET")?;
+                setting("WHATSAPP_VERIFY_TOKEN")?;
+                Ok(Self::Meta {
+                    url: format!("https://graph.facebook.com/{version}/{account}/messages"),
+                    access,
+                    template,
+                })
+            }
+        }
+    }
+
+    async fn submit(
+        &self,
+        client: &reqwest::Client,
+        recipient: &str,
+        token: &str,
+        content: &Content<'_>,
+    ) -> Submission {
+        match self {
+            Self::Meta { url, access, template } => {
+                submit(client, url, access, &template_body(template, recipient, token, content)).await
+            }
+            Self::Wppconnect(gateway) => gateway.send(client, recipient, &content.text()).await,
+        }
+    }
 }
 fn db(error: sqlx::Error) -> Error {
     eprintln!("Falha no registro de confirmação: {error}");
@@ -88,23 +189,14 @@ pub async fn send(
             "Confira a autorização do profissional para receber a mensagem.",
         ));
     }
-    let access = setting("WHATSAPP_ACCESS_TOKEN")?;
-    let account = setting("WHATSAPP_PHONE_NUMBER_ID")?;
-    let version = setting("WHATSAPP_GRAPH_VERSION")?;
-    let template = setting("WHATSAPP_TEMPLATE")?;
-    setting("WHATSAPP_APP_SECRET")?;
-    setting("WHATSAPP_VERIFY_TOKEN")?;
-    let url = format!("https://graph.facebook.com/{version}/{account}/messages");
-    dispatch(&pool, id, input, &url, &access, &template).await
+    dispatch(&pool, id, input, &Route::confirmation()?).await
 }
 
 async fn dispatch(
     pool: &PgPool,
     id: i32,
     input: SendRequest,
-    url: &str,
-    access: &str,
-    template: &str,
+    route: &Route,
 ) -> Result<StatusCode, Error> {
     let client = client()?;
     let mut tx = pool.begin().await.map_err(db)?;
@@ -140,25 +232,25 @@ async fn dispatch(
         "Já existe uma solicitação para esta versão do plantão. Reabra a escala para consultar.",
     ))?;
     tx.commit().await.map_err(db)?;
-    let body = template_body(template, &recipient, &token, &start, &end);
+    let content = Content::Confirmation { start: &start, end: &end };
     let unknown = (
         StatusCode::BAD_GATEWAY,
-        "A Meta ainda não confirmou o envio. A solicitação permanece pendente.",
+        "O WhatsApp ainda não confirmou o envio. A solicitação permanece pendente.",
     );
-    let (message,wa_id) = match submit(&client,url,access,&body).await {
+    let (message,wa_id) = match route.submit(&client,&recipient,&token,&content).await {
         Submission::Accepted { message,wa_id } => (message,wa_id),
         Submission::NotConnected => {
             mark_failed(pool, &token).await?;
             return Err((
                 StatusCode::BAD_GATEWAY,
-                "Não foi possível conectar à Meta. Nenhuma mensagem foi enviada. Tente novamente.",
+                "Não foi possível conectar ao WhatsApp. Nenhuma mensagem foi enviada. Confira a conexão e tente novamente.",
             ));
         }
         Submission::Refused | Submission::Limited => {
             mark_failed(pool, &token).await?;
             return Err((
                 StatusCode::BAD_GATEWAY,
-                "A Meta recusou o envio. Confira o número, o template e a configuração da conta.",
+                "O WhatsApp recusou o envio. Confira o número do profissional e a configuração da conta.",
             ));
         }
         Submission::Unknown => return Err(unknown),
@@ -180,7 +272,7 @@ fn client() -> Result<reqwest::Client,Error> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
-        .build().map_err(|_| (StatusCode::SERVICE_UNAVAILABLE,"Falha ao preparar a conexão com a Meta."))
+        .build().map_err(|_| (StatusCode::SERVICE_UNAVAILABLE,"Falha ao preparar a conexão com o WhatsApp."))
 }
 
 enum Submission {
@@ -222,15 +314,44 @@ async fn mark_failed(pool: &PgPool, token: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn template_body(template: &str, recipient: &str, token: &str, start: &str, end: &str) -> Value {
+fn template_body(template: &str, recipient: &str, token: &str, content: &Content<'_>) -> Value {
+    let text = |value: &str| json!({"type":"text","text":value});
     let button = |index: &str, answer: &str| {
         json!({"type":"button","sub_type":"quick_reply","index":index,
         "parameters":[{"type":"payload","payload":format!("{token}:{answer}")}]})
     };
+    let components = match content {
+        Content::Confirmation { start, end } => json!([
+            {"type":"body","parameters":[text(start),text(end)]},
+            button("0","confirm"),button("1","decline")]),
+        Content::Alert { shift, start, label } => json!([
+            {"type":"body","parameters":[text(&shift.to_string()),text(start),text(label)]}]),
+    };
     json!({"messaging_product":"whatsapp","to":recipient,"type":"template","biz_opaque_callback_data":token,
-        "template":{"name":template,"language":{"code":"pt_BR"},"components":[
-        {"type":"body","parameters":[{"type":"text","text":start},{"type":"text","text":end}]},
-        button("0","confirm"),button("1","decline")]}})
+        "template":{"name":template,"language":{"code":"pt_BR"},"components":components}})
+}
+
+/// Delivery progress from either provider, for alerts and confirmations alike.
+async fn record_delivery(
+    pool: &PgPool,
+    message: &str,
+    token: Option<&str>,
+    state: &str,
+    wa_id: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    notifications::update_delivery(pool, message, token, state).await?;
+    sqlx::query(
+        "UPDATE shift_confirmations SET message_id=$1,wa_id=COALESCE(wa_id,$4),state=$3
+        WHERE (message_id=$1 OR (message_id IS NULL AND token=$2))
+        AND (state IN ('pending','sent') OR (state='delivered' AND $3='delivered'))",
+    )
+    .bind(message)
+    .bind(token)
+    .bind(state)
+    .bind(wa_id)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 pub async fn verify(Query(q): Query<HashMap<String, String>>) -> Result<String, Error> {
@@ -304,20 +425,8 @@ async fn receive_signed(
             let Some(message) = status["id"].as_str() else {
                 continue;
             };
-            notifications::update_delivery(pool, message, status["biz_opaque_callback_data"].as_str(), state)
-                .await.map_err(db)?;
-            sqlx::query(
-                "UPDATE shift_confirmations SET message_id=$1,wa_id=COALESCE(wa_id,$4),state=$3
-                WHERE (message_id=$1 OR (message_id IS NULL AND token=$2))
-                AND (state IN ('pending','sent') OR (state='delivered' AND $3='delivered'))",
-            )
-            .bind(message)
-            .bind(status["biz_opaque_callback_data"].as_str())
-            .bind(state)
-            .bind(status["recipient_id"].as_str())
-            .execute(pool)
-            .await
-            .map_err(db)?;
+            record_delivery(pool, message, status["biz_opaque_callback_data"].as_str(), state,
+                status["recipient_id"].as_str()).await.map_err(db)?;
         }
         for reply in items(value, "messages") {
             let Some((token, answer)) = reply
