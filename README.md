@@ -192,6 +192,8 @@ Em **Profissionais**, alterne entre **Lista** e **Cards**. Ao criar ou editar um
 
 Em **Locais de atendimento**, a visualização **Mapa** mostra os locais que têm marcador. Use **Marcar no mapa** ou **Editar** para posicionar um local com um clique no mapa. O marcador não ativa a conferência de ponto, que continua dependendo do raio informado. O mapa carrega imagens de `tile.openstreetmap.org`, então o navegador precisa de acesso a esse endereço. Sem ele, a lista continua disponível.
 
+No formulário do local, **Localizar endereço no mapa** envia o texto do campo **Endereço** ao Nominatim (`nominatim.openstreetmap.org`) e posiciona o marcador no primeiro resultado. A consulta só acontece ao clicar no botão e prioriza a região de um local já marcado. Confira o endereço encontrado antes de salvar. Sem cidade no endereço, o primeiro local cadastrado pode cair em outro município.
+
 Na tela **Plantões de hoje**, selecione um dos totais para filtrar os plantões por situação ou busque por profissional e local. Na **Linha do tempo**, o traço vertical marca a hora de São Paulo. No computador, passe o cursor sobre os horários no cabeçalho da tabela ou use as setas do teclado com a régua em foco para consultar quantos dos plantões exibidos cobrem aquele horário. As situações são calculadas pelos horários da escala e não comprovam presença.
 
 Na **Escala semanal**, a coordenação pode usar o **+** de uma célula vazia para preencher o profissional e o dia. Depois de informar o início, os atalhos de **6h**, **12h** ou **24h** calculam o término, inclusive no dia seguinte. Confira os horários antes de salvar.

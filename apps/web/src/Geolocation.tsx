@@ -39,6 +39,37 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
     return () => { mounted.current = false }
   }, [])
   const [info, setInfo] = useState('')
+  const [search, setSearch] = useState('')
+  const fields = useRef<HTMLFieldSetElement>(null)
+  // Sends the typed address to Nominatim only when the button is pressed.
+  async function findAddress() {
+    const input = fields.current?.form?.elements.namedItem('address')
+    const address = input instanceof HTMLInputElement ? input.value.trim() : ''
+    if (!address) { setSearch('Preencha o endereço para localizar no mapa.'); return }
+    onBusy(true)
+    setSearch('')
+    try {
+      const query = new URLSearchParams({ q: address, format: 'jsonv2', limit: '1', countrycodes: 'br', 'accept-language': 'pt-BR' })
+      if (reference?.latitude != null && reference.longitude != null) {
+        const { latitude: y, longitude: x } = reference
+        query.set('viewbox', [x - .5, y + .5, x + .5, y - .5].join(','))
+      }
+      const response = await fetch('https://nominatim.openstreetmap.org/search?' + query, { referrerPolicy: 'origin', signal: AbortSignal.timeout(15000) })
+      if (!response.ok) throw new Error()
+      const [place]: { lat: string, lon: string, display_name: string }[] = await response.json()
+      if (!mounted.current) return
+      if (place) {
+        setLat(Number(place.lat).toFixed(6))
+        setLon(Number(place.lon).toFixed(6))
+        setShowPin(true)
+        setInfo('')
+        setSearch('Encontrado: ' + place.display_name + '. Confira o marcador e clique no mapa para ajustar.')
+      } else setSearch('Endereço não encontrado. Inclua número, bairro e cidade ou marque a posição no mapa.')
+    } catch {
+      if (mounted.current) setSearch('Não foi possível consultar o endereço agora. Tente de novo ou marque a posição no mapa.')
+    }
+    onBusy(false)
+  }
   const valid = lat !== '' && lon !== '' && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lon)) <= 180
   const pins = valid ? [{ id: 0, name: entry?.name ?? 'Novo local', latitude: Number(lat), longitude: Number(lon),
     radius_m: enabled && Number(radius) > 0 && Number(radius) <= 10000 ? Number(radius) : undefined }] : []
@@ -53,7 +84,9 @@ export function LocationSettings({ entry, reference, saving, startPin, busy, onB
     } else setInfo('Localização indisponível. Confira a permissão ou preencha as coordenadas manualmente.')
     onBusy(false)
   }
-  return <fieldset disabled={saving}>
+  return <fieldset disabled={saving} ref={fields}>
+    <button type="button" disabled={busy} onClick={findAddress}><Icon name="location" />Localizar endereço no mapa</button>
+    {search && <small role="status">{search}</small>}
     <div className="geo-pair">
       <label>Atraso (min)<input type="number" name="late_minutes" required min="1" max="1439" defaultValue={entry?.late_minutes ?? 10} /></label>
       <label>Possível falta (min)<input type="number" name="absence_minutes" required min="2" max="1440" defaultValue={entry?.absence_minutes ?? 60} /></label>
