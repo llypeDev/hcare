@@ -1,7 +1,7 @@
 //! Unofficial provider: a wppconnect-server sidecar driving a paired WhatsApp Web session.
 //! It has no templates, buttons or signed webhooks, so messages are plain text, answers
 //! are typed replies and the webhook is authenticated by a secret in its path.
-use super::{Error, PENDING, Provider, Submission, client, db, record_delivery, setting};
+use super::{Error, PENDING, Provider, Submission, client, db, presence, record_delivery, setting};
 use axum::{
     Json,
     extract::{Path, State},
@@ -140,6 +140,28 @@ impl Gateway {
         read_state(self.get(client, "status-session").await.as_ref())
     }
 
+    /// A received image, fetched on demand so webhook events stay small.
+    pub(super) async fn media(&self, client: &reqwest::Client, message: &str) -> Option<Vec<u8>> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        if !message.bytes().all(|c| c.is_ascii_alphanumeric() || b"_@.-:".contains(&c)) {
+            return None;
+        }
+        let media = self.get(client, &format!("get-media-by-message/{message}")).await?;
+        if !media["mimetype"].as_str()?.starts_with("image/jpeg") {
+            return None;
+        }
+        STANDARD.decode(media["base64"].as_str()?).ok()
+    }
+
+    /// Phone digits of whoever sent a private message, resolving a LID when needed.
+    pub(super) async fn sender(&self, client: &reqwest::Client, event: &Value) -> Option<String> {
+        let from = &event["from"];
+        match from.as_str() {
+            Some(lid) if lid.ends_with("@lid") => self.phone_of_lid(client, lid).await,
+            _ => number(from),
+        }
+    }
+
     /// WhatsApp may address a chat by an opaque LID instead of the phone number.
     async fn phone_of_lid(&self, client: &reqwest::Client, lid: &str) -> Option<String> {
         let entry = self.get(client, &format!("contact/pn-lid/{lid}")).await?;
@@ -216,14 +238,21 @@ async fn apply(pool: &PgPool, gateway: &Gateway, event: &Value) -> Result<(), sq
                 record_delivery(pool, message, None, state, None).await?;
             }
         }
-        Some("onmessage") => reply(pool, gateway, event).await?,
+        Some("onmessage") => {
+            if event["fromMe"] == true || event["isGroupMsg"] == true {
+                return Ok(());
+            }
+            if !presence::incoming(pool, gateway, event).await? {
+                reply(pool, gateway, event).await?;
+            }
+        }
         _ => (),
     }
     Ok(())
 }
 
 async fn reply(pool: &PgPool, gateway: &Gateway, event: &Value) -> Result<(), sqlx::Error> {
-    if event["fromMe"] == true || event["isGroupMsg"] == true || event["type"] != "chat" {
+    if event["type"] != "chat" {
         return Ok(());
     }
     let Some(state) = event["body"].as_str().and_then(answer) else {
@@ -247,13 +276,9 @@ async fn reply(pool: &PgPool, gateway: &Gateway, event: &Value) -> Result<(), sq
         .await?;
         return Ok(());
     }
-    let from = &event["from"];
-    let sender = match from.as_str() {
-        Some(lid) if lid.ends_with("@lid") => match client() {
-            Ok(client) => gateway.phone_of_lid(&client, lid).await,
-            Err(_) => None,
-        },
-        _ => number(from),
+    let sender = match client() {
+        Ok(client) => gateway.sender(&client, event).await,
+        Err(_) => None,
     };
     let Some(sender) = sender else {
         return Ok(());

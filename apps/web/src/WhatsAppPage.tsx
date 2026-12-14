@@ -141,6 +141,56 @@ function Session({ overview, refresh }: { overview: Overview, refresh: () => voi
   </section>
 }
 
+type PresenceSettings = { available: boolean, automatic: boolean, revision: number }
+
+// The server asks for a photo and the location when a shift begins.
+function AutomaticPresence() {
+  const [settings, setSettings] = useState<PresenceSettings | null>(null)
+  const [authorized, setAuthorized] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/whatsapp/presence', { signal: controller.signal })
+      .then(response => response.ok ? response.json() : Promise.reject())
+      .then(setSettings).catch(() => { if (!controller.signal.aborted) setError('Não foi possível consultar o pedido automático.') })
+    return () => controller.abort()
+  }, [revision])
+  async function change(enabled: boolean) {
+    if (!settings || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const response = await fetch('/api/whatsapp/presence', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled, authorized, revision: settings.revision }),
+      })
+      if (!response.ok) setError(await response.text() || 'Não foi possível salvar.')
+      setAuthorized(false)
+      setRevision(n => n + 1)
+    } catch { setError('Falha de conexão. Tente novamente.') }
+    finally { setSaving(false) }
+  }
+  return <section className="card alert-channel" aria-label="Presença pelo WhatsApp">
+    <div className="card-header"><Icon name="location" size={24} /><h2>Presença pelo WhatsApp</h2>
+      {settings && <Lozenge appearance={settings.automatic ? 'success' : 'neutral'}>{settings.automatic ? 'Pedido automático ativo' : 'Pedido automático pausado'}</Lozenge>}
+      {settings?.automatic && <div className="actions"><button disabled={saving} onClick={() => change(false)}>Pausar pedido automático</button></div>}
+    </div>
+    <div className="alert-channel-details">
+      <p>No início de cada plantão, o servidor pede ao profissional uma foto no local e a localização atual. Dentro do raio cadastrado no local, a entrada é registrada sozinha. Fora dele, a coordenação confere em <strong>Ponto e pré-folha → Presença</strong>, onde também dá para pedir manualmente.</p>
+      {error && <Message appearance="danger" role="alert">{error}</Message>}
+      {settings && !settings.available && <Message appearance="warning" role="status">Disponível apenas com o provedor WPPConnect configurado.</Message>}
+      {settings?.available && !settings.automatic && <>
+        <label className="recipient-permission"><input type="checkbox" checked={authorized} disabled={saving}
+          onChange={e => setAuthorized(e.target.checked)} />Os profissionais com telefone cadastrado autorizaram o contato e o envio de foto e localização pelo WhatsApp.</label>
+        <div className="actions"><button className="primary" disabled={saving || !authorized} onClick={() => change(true)}>Ativar pedido automático</button></div>
+        <small>Vale para plantões que começarem depois da ativação e que ainda não tenham entrada no ponto.</small>
+      </>}
+    </div>
+  </section>
+}
+
 export function WhatsAppPage() {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [error, setError] = useState(false)
@@ -169,6 +219,7 @@ export function WhatsAppPage() {
         <Providers overview={overview} />
         {overview.provider === 'wppconnect' && overview.configured && <Session overview={overview} refresh={() => setRevision(n => n + 1)} />}
       </>}
+    <AutomaticPresence />
     <AlertChannel />
   </>
 }

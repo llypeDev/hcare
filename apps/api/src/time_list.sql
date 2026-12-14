@@ -17,7 +17,7 @@ SELECT s.id, s.version, s.professional_id, p.name AS professional, l.name AS loc
            'resumed_at', to_char(w.resumed_at AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI:SS'),
            'exited_at', to_char(w.exited_at AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI:SS'),
            'seconds', extract(epoch FROM w.exited_at-w.entered_at-COALESCE(w.resumed_at-w.paused_at, interval '0'))::bigint,
-           'recorded_by', u.name, 'manual_reason', w.manual_reason,
+           'recorded_by', coalesce(u.name,'WhatsApp'), 'manual_reason', w.manual_reason,
            'checks', CASE WHEN $3::boolean AND w.voided_at IS NULL THEN coalesce((
                 SELECT jsonb_agg(jsonb_build_object(
                     'id',c.id, 'action',c.action, 'radius_m',c.radius_m, 'accuracy_m',c.accuracy_m,
@@ -29,7 +29,7 @@ SELECT s.id, s.version, s.professional_id, p.name AS professional, l.name AS loc
            'voided_at', to_char(w.voided_at AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI:SS')
          ) ORDER BY w.entered_at, w.id)
          FROM work_periods w JOIN professionals actual ON actual.id=w.professional_id
-         JOIN users u ON u.id=w.recorded_by LEFT JOIN users v ON v.id=w.voided_by
+         LEFT JOIN users u ON u.id=w.recorded_by LEFT JOIN users v ON v.id=w.voided_by
          WHERE w.shift_id=s.id AND ($2::integer IS NULL OR w.professional_id=$2)
        ),'[]'::jsonb) AS periods
 FROM shifts s

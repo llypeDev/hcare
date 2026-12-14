@@ -6,6 +6,7 @@ import { loadCatalog, type Entry } from './catalog'
 import { Payroll } from './Payroll'
 import { CheckLocation } from './Geolocation'
 import { AttendanceAlerts } from './AttendanceAlerts'
+import { Presence } from './Presence'
 import { duration, record, today, useReport, type WorkShift, type Period } from './time'
 import { EmptyState, FormDialog, Icon, Loading, Lozenge, matches, Message, NoResults, SearchField } from './ui'
 
@@ -176,6 +177,7 @@ function Attendance({ worker }: { worker: boolean }) {
 
 export function TimePage({ worker, startAlerts }: { worker: boolean, startAlerts: boolean }) {
   const [tab, setTab] = useState(startAlerts && !worker ? 'alerts' : 'time')
+  const canManage = useCanEdit('ponto')
   return <>
     <div className="heading">
       <div><h1>{worker ? 'Meu ponto' : 'Ponto e pré-folha'}</h1>
@@ -186,9 +188,10 @@ export function TimePage({ worker, startAlerts }: { worker: boolean, startAlerts
       {!worker && <div className="coverage-tabs time-tabs" role="group" aria-label="Controle de jornada">
         <button aria-pressed={tab === 'time'} onClick={() => setTab('time')}><Icon name="clock" />Ponto</button>
         <button aria-pressed={tab === 'alerts'} onClick={() => setTab('alerts')}><Icon name="warning" />Alertas</button>
+        {canManage && <button aria-pressed={tab === 'presence'} onClick={() => setTab('presence')}><Icon name="chat" />Presença</button>}
         <button aria-pressed={tab === 'payroll'} onClick={() => setTab('payroll')}><Icon name="list" />Pré-folha</button>
       </div>}
     </div>
-    {tab === 'payroll' ? <Payroll /> : tab === 'alerts' ? <AttendanceAlerts /> : <Attendance worker={worker} />}
+    {tab === 'payroll' ? <Payroll /> : tab === 'presence' ? <Presence /> : tab === 'alerts' ? <AttendanceAlerts /> : <Attendance worker={worker} />}
   </>
 }

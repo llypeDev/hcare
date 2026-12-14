@@ -83,6 +83,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = env::var("API_ADDR").unwrap_or_else(|_| "127.0.0.1:3001".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     whatsapp::notifications::start(pool.clone());
+    whatsapp::presence::start(pool.clone());
     println!("API disponível em http://{}", listener.local_addr()?);
     axum::serve(listener, app(pool)).await?;
     Ok(())
@@ -121,6 +122,7 @@ fn app(pool: PgPool) -> Router {
     let messaging = Router::new()
         .route("/api/time/alerts/whatsapp", get(whatsapp::notifications::status).put(whatsapp::notifications::configure))
         .route("/api/whatsapp/session", get(whatsapp::overview).post(whatsapp::wppconnect::connect))
+        .route("/api/whatsapp/presence", get(whatsapp::presence::settings).put(whatsapp::presence::configure))
         .route_layer(module(&["whatsapp"]));
     let users = Router::new()
         .route("/api/users", get(auth::list_users).post(auth::create_user))
@@ -133,6 +135,10 @@ fn app(pool: PgPool) -> Router {
         .route("/api/time/alerts/{id}/review", post(alerts::review))
         .route("/api/time/periods/{id}/void", post(timekeeping::void_period))
         .route("/api/payroll", get(timekeeping::payroll))
+        .route("/api/presence", get(whatsapp::presence::list))
+        .route("/api/presence/{id}/photo", get(whatsapp::presence::photo))
+        .route("/api/presence/{id}/decision", post(whatsapp::presence::decide))
+        .route("/api/shifts/{id}/presence", post(whatsapp::presence::request))
         .route_layer(module(&["ponto"]));
     let catalogs = Router::new()
         .route("/api/catalog/professionals/{id}/photo", get(catalog::photo))

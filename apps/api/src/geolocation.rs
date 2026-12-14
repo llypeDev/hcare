@@ -33,13 +33,18 @@ pub enum Reading {
     Unavailable,
 }
 
-// Compare the entire accuracy circle to the radius. A boundary crossing is inconclusive.
-fn classify(site: (f64, f64), point: (f64, f64), radius: f64, accuracy: f64) -> &'static str {
+/// Great-circle distance in metres between two latitude and longitude pairs.
+pub(crate) fn distance(site: (f64, f64), point: (f64, f64)) -> f64 {
     let lat = (site.0 - point.0).to_radians();
     let lon = (site.1 - point.1).to_radians();
     let a = (lat / 2.0).sin().powi(2)
         + site.0.to_radians().cos() * point.0.to_radians().cos() * (lon / 2.0).sin().powi(2);
-    let distance = 2.0 * 6_371_000.0 * a.clamp(0.0, 1.0).sqrt().asin();
+    2.0 * 6_371_000.0 * a.clamp(0.0, 1.0).sqrt().asin()
+}
+
+// Compare the entire accuracy circle to the radius. A boundary crossing is inconclusive.
+fn classify(site: (f64, f64), point: (f64, f64), radius: f64, accuracy: f64) -> &'static str {
+    let distance = distance(site, point);
     if distance + accuracy <= radius {
         "inside"
     } else if distance - accuracy > radius {

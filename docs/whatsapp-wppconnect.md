@@ -71,6 +71,10 @@ O primeiro comando confere o formato das variáveis. O segundo consulta o servi�
 - **Confirmação de plantão.** Funciona assim que a sessão conecta. Faça o piloto com um profissional que autorizou o contato: [procedimento](../README.md#confirmação-de-plantão-pelo-whatsapp).
 - **Avisos de ponto.** Continuam desativados até a coordenação selecionar **Ativar avisos** no cartão **Avisos de ponto para a coordenação**, na mesma página. Trocar o provedor ou o destino exige ativar de novo.
 
+## Presença com foto e localização
+
+Com a sessão conectada, a coordenação pode pedir a presença de um plantão em **Ponto e pré-folha → Presença** e ativar o pedido automático na página **WhatsApp**. O funcionamento está em [Presença pelo WhatsApp](../README.md#presença-pelo-whatsapp). Para o piloto, cadastre a posição e o raio do local em **Locais**, crie um plantão em andamento para um profissional com telefone e selecione **Solicitar presença**.
+
 ## Situações de envio
 
 | Situação | Significado com o wppconnect-server |

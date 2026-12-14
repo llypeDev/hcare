@@ -13,6 +13,7 @@ use std::{env, time::Duration};
 pub mod check;
 pub mod meta;
 pub mod notifications;
+pub mod presence;
 pub mod wppconnect;
 
 type Error = (StatusCode, &'static str);
@@ -321,6 +322,7 @@ async fn record_delivery(
     wa_id: Option<&str>,
 ) -> Result<(), sqlx::Error> {
     notifications::update_delivery(pool, message, token, state).await?;
+    presence::update_delivery(pool, message, state).await?;
     sqlx::query(
         "UPDATE shift_confirmations SET message_id=$1,wa_id=COALESCE(wa_id,$4),state=$3
         WHERE (message_id=$1 OR (message_id IS NULL AND token=$2))

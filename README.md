@@ -132,6 +132,19 @@ Na **Escala semanal**, abra um plantão futuro já salvo e escolha **Solicitar c
 
 Referências da Meta: [modelos com botões](https://developers.facebook.com/docs/whatsapp/api/messages/message-templates/interactive-message-templates/), [webhook de mensagens](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages) e [permissão de contato](https://business.whatsapp.com/policy).
 
+## Presença pelo WhatsApp
+
+Com o provedor `wppconnect`, o profissional registra a entrada respondendo a um pedido com uma **foto** e a **localização atual**. A API oficial ainda não carrega esse fluxo.
+
+1. **Pedido.** Em **Ponto e pré-folha → Presença**, a coordenação seleciona **Solicitar presença** no plantão e declara a autorização do profissional. Para pedir sozinho no início de cada plantão, ative **Pedido automático** em **WhatsApp → Presença pelo WhatsApp**. O automático vale para plantões que começam depois da ativação, até 30 minutos após o início, com telefone cadastrado e sem entrada no ponto.
+2. **Resposta.** O profissional envia, na mesma conversa, uma foto e a localização (clipe → Localização → Localização atual). Um link do Google Maps com coordenadas também serve. A ordem não importa e cada envio recebe uma confirmação.
+3. **Validação.** Com as duas evidências, o servidor mede a distância até a posição cadastrada em **Locais**. Dentro do raio, a entrada é registrada no ponto com o horário da última evidência e o profissional é avisado. Fora do raio, ou em local sem raio, o pedido fica em **Conferir**: a coordenação vê a foto, o mapa e a distância e escolhe **Confirmar presença** ou **Recusar**, com justificativa.
+4. **Saída.** O profissional envia `SAÍDA` na conversa para encerrar a jornada aberta pelo WhatsApp. Quem tem login continua podendo usar **Meu ponto**.
+
+**O que fica guardado.** A foto (reduzida para até 1280 px), as coordenadas, a distância e o raio usados na comparação ficam no pedido, visíveis apenas para quem tem escrita em Ponto. Diferente da conferência de localização do aplicativo, aqui a evidência é mantida. Combine isso com os profissionais antes de ativar.
+
+**Limites.** O WhatsApp aceita o envio de um ponto escolhido no mapa, então a localização é um indício e a foto não passa por reconhecimento facial. Fotos enviadas como documento são ignoradas. A jornada aberta pelo WhatsApp não tem intervalo. Mensagens de quem não tem pedido aberto são descartadas.
+
 ## Estrutura
 
 A tela **Plantões de hoje** consulta a API Rust e lista os plantões previstos que passam pelo dia atual, incluindo os que começaram na véspera. As migrações criam o banco de trabalho da escala sem inserir dados de exemplo.
