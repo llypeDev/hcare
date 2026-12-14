@@ -2,7 +2,7 @@
 
 Este guia cobre a API oficial (`WHATSAPP_PROVIDER=meta`, o padrão). Para enviar por um número pareado, sem cadastro na Meta, siga o [guia do wppconnect-server](whatsapp-wppconnect.md).
 
-Os avisos de ponto saem de um número da empresa e chegam a um número individual autorizado da coordenação. Mantenha **Ponto → Alertas → WhatsApp da coordenação** pausado durante o cadastro. O cadastro na Meta, a configuração no servidor e a ativação no painel são etapas separadas.
+Os avisos de ponto saem de um número da empresa e chegam a um número individual autorizado da coordenação. Mantenha **WhatsApp → Avisos de ponto para a coordenação** pausado durante o cadastro. O cadastro na Meta, a configuração no servidor e a ativação no painel são etapas separadas.
 
 ## 1. Criar o aplicativo e vincular a empresa
 
@@ -66,4 +66,4 @@ Na máquina de desenvolvimento, use `cargo run --locked -p homecare-api -- check
 
 O diagnóstico online confere o remetente conectado na WABA, se o destino difere do remetente, o vínculo do aplicativo e o modelo de alertas aprovado com três variáveis. Ainda é preciso confirmar no painel da Meta o webhook, a assinatura de `messages`, a permissão de envio e as condições da conta. O diagnóstico não dispara mensagens nem ativa o canal.
 
-Com a autorização da coordenação e uma janela definida para o piloto, confira o final do telefone em **Ponto → Alertas → WhatsApp da coordenação**. **Ativar avisos** habilita os próximos alertas elegíveis da operação. Acompanhe **Ver detalhes** até receber o estado **Entregue**. Se necessário, use **Pausar avisos**. Consulte o [funcionamento dos avisos](../README.md#avisos-de-ponto-pelo-whatsapp).
+Com a autorização da coordenação e uma janela definida para o piloto, confira o final do telefone em **WhatsApp → Avisos de ponto para a coordenação**. **Ativar avisos** habilita os próximos alertas elegíveis da operação. Acompanhe **Ver detalhes** até receber o estado **Entregue**. Se necessário, use **Pausar avisos**. Consulte o [funcionamento dos avisos](../README.md#avisos-de-ponto-pelo-whatsapp).

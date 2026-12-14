@@ -1,4 +1,4 @@
-use super::{Content, Error, Provider, Route, Submission, client, phone, setting, wppconnect};
+use super::{Content, Error, Provider, Route, Submission, client, meta, phone, setting, wppconnect};
 use crate::auth::CurrentUser;
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use hmac::{Hmac, Mac};
@@ -23,16 +23,10 @@ impl Channel {
         let provider = Provider::configured().ok()?;
         let (route, template, secret, target) = match provider {
             Provider::Meta => {
-                let template = setting("WHATSAPP_ALERT_TEMPLATE").ok()?;
-                let account = setting("WHATSAPP_PHONE_NUMBER_ID").ok()?;
-                let version = setting("WHATSAPP_GRAPH_VERSION").ok()?;
-                let access = setting("WHATSAPP_ACCESS_TOKEN").ok()?;
-                let secret = setting("WHATSAPP_APP_SECRET").ok()?;
-                setting("WHATSAPP_VERIFY_TOKEN").ok()?;
-                let url = format!("https://graph.facebook.com/{version}/{account}/messages");
-                let target = format!("{account}:{recipient}:{template}");
-                let route = Route::Meta { url, access, template: template.clone() };
-                (route, Some(template), secret, target)
+                let api = meta::Api::configured("WHATSAPP_ALERT_TEMPLATE").ok()?;
+                let target = format!("{}:{recipient}:{}", api.account, api.template);
+                let (template, secret) = (api.template.clone(), api.secret.clone());
+                (Route::Meta(api), Some(template), secret, target)
             }
             Provider::Wppconnect => {
                 let gateway = wppconnect::Gateway::configured().ok()?;

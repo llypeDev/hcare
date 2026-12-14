@@ -7,7 +7,6 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::env;
@@ -126,7 +125,7 @@ impl Gateway {
         }
     }
 
-    pub(super) async fn get(&self, client: &reqwest::Client, path: &str) -> Option<Value> {
+    async fn get(&self, client: &reqwest::Client, path: &str) -> Option<Value> {
         let token = self.bearer(client).await.ok()?;
         let response = client
             .get(format!("{}/{path}", self.base))
@@ -135,6 +134,10 @@ impl Gateway {
             .await
             .ok()?;
         response.json().await.ok()
+    }
+
+    pub(super) async fn session(&self, client: &reqwest::Client) -> (String, Option<String>) {
+        read_state(self.get(client, "status-session").await.as_ref())
     }
 
     /// WhatsApp may address a chat by an opaque LID instead of the phone number.
@@ -269,58 +272,30 @@ async fn reply(pool: &PgPool, gateway: &Gateway, event: &Value) -> Result<(), sq
     Ok(())
 }
 
-#[derive(Serialize)]
-pub struct Session {
-    provider: &'static str,
-    status: Option<String>,
-    qrcode: Option<String>,
-}
-
-/// Pairing state for the panel. The official provider has no session to pair.
-pub async fn session() -> Result<Json<Session>, Error> {
-    let provider = Provider::configured()?;
-    let mut session = Session {
-        provider: provider.name(),
-        status: None,
-        qrcode: None,
-    };
-    if provider == Provider::Wppconnect {
-        let gateway = Gateway::configured()?;
-        let state = gateway.get(&client()?, "status-session").await;
-        session = read_state(state.as_ref());
-    }
-    Ok(Json(session))
-}
-
-/// Opens the browser session. A new device then gets a QR code through `session`.
-pub async fn connect() -> Result<Json<Session>, Error> {
+/// Opens the browser session. A new device then gets a QR code through the overview.
+pub async fn connect() -> Result<StatusCode, Error> {
     if Provider::configured()? != Provider::Wppconnect {
         return Err(PENDING);
     }
     let gateway = Gateway::configured()?;
     let client = client()?;
-    let state = match gateway.bearer(&client).await {
-        Ok(token) => {
-            let request = client
-                .post(format!("{}/start-session", gateway.base))
-                .bearer_auth(token)
-                .json(&json!({"waitQrCode":false}));
-            match request.send().await {
-                Ok(response) => response.json::<Value>().await.ok(),
-                Err(_) => None,
-            }
-        }
-        Err(_) => None,
-    };
-    let mut session = read_state(state.as_ref());
-    // The sidecar answers with the state from before the start it has just begun.
-    if session.status.as_deref() == Some("CLOSED") {
-        session.status = Some("INITIALIZING".into());
+    let offline = (
+        StatusCode::BAD_GATEWAY,
+        "O wppconnect-server não respondeu. Confira se o serviço está em execução.",
+    );
+    let token = gateway.bearer(&client).await.map_err(|_| offline)?;
+    let request = client
+        .post(format!("{}/start-session", gateway.base))
+        .bearer_auth(token)
+        .json(&json!({"waitQrCode":false}));
+    match request.send().await {
+        Ok(response) if response.status().is_success() => Ok(StatusCode::ACCEPTED),
+        _ => Err(offline),
     }
-    Ok(Json(session))
 }
 
-fn read_state(state: Option<&Value>) -> Session {
+/// Session status and, while pairing, the QR code as a PNG data URL.
+fn read_state(state: Option<&Value>) -> (String, Option<String>) {
     let status = match state {
         None => "OFFLINE",
         Some(state) => state["status"].as_str().unwrap_or("CLOSED"),
@@ -330,11 +305,48 @@ fn read_state(state: Option<&Value>) -> Session {
         .and_then(|state| state["qrcode"].as_str())
         .filter(|image| image.starts_with("data:image/png;base64,"))
         .map(str::to_owned);
-    Session {
-        provider: Provider::Wppconnect.name(),
-        status: Some(status.to_owned()),
-        qrcode,
+    (status.to_owned(), qrcode)
+}
+
+const SIDECAR: &[&str] = &[
+    "WPPCONNECT_URL",
+    "WPPCONNECT_SECRET_KEY",
+    "WPPCONNECT_WEBHOOK_TOKEN",
+    "WHATSAPP_ALERT_PHONE",
+];
+
+/// The unofficial provider only has settings and a paired session to check.
+pub(super) async fn check(online: bool) -> Result<(), &'static str> {
+    let mut ok = true;
+    println!("Configuração do WhatsApp pelo wppconnect-server");
+    for &key in SIDECAR {
+        if setting(key).is_ok() {
+            println!("OK        {key}");
+        } else {
+            ok = false;
+            println!("PENDENTE  {key} ausente ou inválido");
+        }
     }
+    let gateway = Gateway::configured().ok().filter(|_| ok);
+    let Some(gateway) = gateway else {
+        return Err("Revise as variáveis pendentes. Nenhuma consulta externa foi feita.");
+    };
+    if !online {
+        println!("Formato local conferido. Use --online para consultar a sessão sem enviar mensagens.");
+        return Ok(());
+    }
+    let client = client().map_err(|(_, message)| message)?;
+    let (status, _) = gateway.session(&client).await;
+    if status == "OFFLINE" {
+        return Err("O wppconnect-server não respondeu. Confira WPPCONNECT_URL e WPPCONNECT_SECRET_KEY.");
+    }
+    if status != "CONNECTED" {
+        println!("PENDENTE  Sessão do WhatsApp — pareie o número na página WhatsApp do painel");
+        return Err("A sessão ainda não está conectada. Nenhuma mensagem foi enviada.");
+    }
+    println!("OK        Sessão do WhatsApp conectada");
+    println!("Leitura concluída. Confira também o WEBHOOK_URL do wppconnect-server. Nenhuma mensagem enviada.");
+    Ok(())
 }
 
 #[cfg(test)]

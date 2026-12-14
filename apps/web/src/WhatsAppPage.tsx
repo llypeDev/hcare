@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { FormDialog, Icon, Lozenge, Message, type Appearance } from './ui'
+import { FormDialog, Icon, Loading, Lozenge, Message, type Appearance } from './ui'
 
 const endpoint = '/api/time/alerts/whatsapp'
 const delivery = {
@@ -72,71 +72,108 @@ function Configure({ channel, close }: { channel: Channel, close: (message: stri
 }
 
 const sessionEndpoint = '/api/whatsapp/session'
-type Session = { provider: 'meta' | 'wppconnect', status: string | null, qrcode: string | null }
+type Overview = { provider: 'meta' | 'wppconnect', configured: boolean, status: string | null, qrcode: string | null }
 const sessionStates: Record<string, [string, Appearance]> = {
   CONNECTED: ['Conectado', 'success'], QRCODE: ['Aguardando leitura do código', 'information'],
   INITIALIZING: ['Iniciando…', 'information'], OFFLINE: ['Serviço fora do ar', 'danger'],
 }
+const providers = [
+  { id: 'meta', name: 'API oficial da Meta', summary: 'Modelos aprovados, botões Confirmar e Recusar e retorno assinado. Exige conta Meta e número registrado.' },
+  { id: 'wppconnect', name: 'WPPConnect', summary: 'Número pareado por código QR, texto livre e resposta digitada (1 confirma, 2 recusa). Não oficial: o número pode ser bloqueado.' },
+] as const
+
+function Providers({ overview }: { overview: Overview }) {
+  return <section className="card alert-channel" aria-label="Provedor">
+    <div className="card-header"><Icon name="layout" size={24} /><h2>Provedor</h2>
+      <Lozenge appearance={overview.configured ? 'success' : 'warning'}>{overview.configured ? 'Configurado' : 'Configuração pendente'}</Lozenge>
+    </div>
+    <div className="alert-channel-details">
+      <ul className="removal-list">{providers.map(item => <li key={item.id} className="time-between">
+        <span><strong>{item.name}</strong><br /><small>{item.summary}</small></span>
+        <Lozenge appearance={item.id === overview.provider ? 'success' : 'neutral'}>{item.id === overview.provider ? 'Em uso' : 'Disponível'}</Lozenge>
+      </li>)}</ul>
+      <small>Confirmações de plantão e avisos de ponto saem pelo provedor em uso. A troca é feita no servidor, na variável <code>WHATSAPP_PROVIDER</code>, seguida de reinício da API.</small>
+      {!overview.configured && <Message appearance="warning" role="status">Faltam variáveis {overview.provider === 'meta' ? <code>WHATSAPP_*</code> : <code>WPPCONNECT_*</code>} no servidor. Confira com <code>homecare-api check-whatsapp</code>.</Message>}
+    </div>
+  </section>
+}
 
 // Pairing for the unofficial provider: the server drives a WhatsApp Web session,
 // linked to the sender's phone like any other connected device.
-function WhatsAppSession() {
-  const [session, setSession] = useState<Session | null>(null)
+function Session({ overview, refresh }: { overview: Overview, refresh: () => void }) {
   const [starting, setStarting] = useState(false)
-  const [error, setError] = useState(false)
-  const status = session?.status ?? 'CLOSED'
+  const [error, setError] = useState('')
+  const status = overview.status ?? 'CLOSED'
   const busy = starting || status === 'INITIALIZING' || status === 'QRCODE'
+  async function connect() {
+    setStarting(true)
+    setError('')
+    try {
+      const response = await fetch(sessionEndpoint, { method: 'POST' })
+      if (!response.ok) { setError(await response.text() || 'Não foi possível iniciar a conexão. Tente novamente.'); return }
+      refresh()
+      // The service takes a few seconds to open its browser and report the new state.
+      await new Promise(resolve => window.setTimeout(resolve, 4000))
+      refresh()
+    } catch { setError('Falha de conexão. Tente novamente.') }
+    finally { setStarting(false) }
+  }
+  const [label, appearance] = sessionStates[status] ?? ['Desconectado', 'warning']
+  return <section className="card alert-channel" aria-label="Conexão do número">
+    <div className="card-header">
+      <Icon name="chat" size={24} /><h2>Conexão do número</h2>
+      <Lozenge appearance={appearance}>{label}</Lozenge>
+      {status !== 'CONNECTED' && status !== 'OFFLINE' && <div className="actions">
+        <button className="primary" disabled={busy} onClick={connect}>{busy ? 'Conectando…' : 'Conectar número'}</button>
+      </div>}
+    </div>
+    <div className="alert-channel-details">
+      {error && <Message appearance="danger" role="alert">{error}</Message>}
+      {status === 'CONNECTED' ? <p>O número remetente está pareado. Para trocar de número ou encerrar, remova o dispositivo em <strong>Dispositivos conectados</strong> no celular.</p>
+        : status === 'OFFLINE' ? <p>O serviço wppconnect-server não respondeu. Confira se ele está em execução e as variáveis <code>WPPCONNECT_*</code> no servidor.</p>
+        : overview.qrcode ? <>
+          <p>No celular do número remetente, abra o WhatsApp, entre em <strong>Dispositivos conectados → Conectar dispositivo</strong> e aponte a câmera para o código.</p>
+          <img className="whatsapp-qrcode" src={overview.qrcode} width={264} height={264} alt="Código QR para conectar o WhatsApp" />
+          <small>O código é renovado sozinho. Se expirar, selecione Conectar número de novo.</small>
+        </> : busy ? <p role="status">Preparando o código de conexão…</p>
+          : <p>Confirmações e avisos só saem com um número conectado. Use um chip dedicado da empresa.</p>}
+    </div>
+  </section>
+}
+
+export function WhatsAppPage() {
+  const [overview, setOverview] = useState<Overview | null>(null)
+  const [error, setError] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const pairing = overview?.status === 'INITIALIZING' || overview?.status === 'QRCODE'
   useEffect(() => {
     const controller = new AbortController()
     let timer: number
     async function load() {
       try {
         const response = await fetch(sessionEndpoint, { signal: controller.signal })
-        // Without a configured provider there is nothing to pair. Keep the card hidden.
-        if (!response.ok) return
+        if (!response.ok) throw new Error()
         const result = await response.json()
-        if (!controller.signal.aborted) setSession(result)
-      } catch { /* the next cycle tries again */ }
+        if (!controller.signal.aborted) { setOverview(result); setError(false) }
+      } catch { if (!controller.signal.aborted) setError(true) }
       // The code changes every few seconds while pairing.
-      finally { if (!controller.signal.aborted) timer = window.setTimeout(load, busy ? 3000 : 20000) }
+      finally { if (!controller.signal.aborted) timer = window.setTimeout(load, pairing ? 3000 : 20000) }
     }
     void load()
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [busy])
-  async function connect() {
-    setStarting(true)
-    setError(false)
-    try {
-      const response = await fetch(sessionEndpoint, { method: 'POST' })
-      if (!response.ok) throw new Error()
-      setSession(await response.json())
-    } catch { setError(true) }
-    finally { setStarting(false) }
-  }
-  if (session?.provider !== 'wppconnect') return null
-  const [label, appearance] = sessionStates[status] ?? ['Desconectado', 'warning']
-  return <section className="card alert-channel" aria-label="Conexão do WhatsApp">
-    <div className="card-header">
-      <Icon name="chat" size={24} /><h2>Conexão do WhatsApp</h2>
-      <Lozenge appearance={appearance}>{label}</Lozenge>
-      {status !== 'CONNECTED' && status !== 'OFFLINE' && <div className="actions">
-        <button className="primary" disabled={busy} onClick={connect}>{busy ? 'Conectando…' : 'Conectar número'}</button>
-      </div>}
-    </div>
-    {status !== 'CONNECTED' && <div className="alert-channel-details">
-      {error && <Message appearance="danger" role="alert">Não foi possível iniciar a conexão. Tente novamente.</Message>}
-      {status === 'OFFLINE' ? <p>O serviço wppconnect-server não respondeu. Confira se ele está em execução e as variáveis <code>WPPCONNECT_*</code> no servidor.</p>
-        : session.qrcode ? <>
-          <p>No celular do número remetente, abra o WhatsApp, entre em <strong>Dispositivos conectados → Conectar dispositivo</strong> e aponte a câmera para o código.</p>
-          <img className="whatsapp-qrcode" src={session.qrcode} width={264} height={264} alt="Código QR para conectar o WhatsApp" />
-          <small>O código é renovado sozinho. Se expirar, selecione Conectar número de novo.</small>
-        </> : status === 'QRCODE' || status === 'INITIALIZING' ? <p role="status">Preparando o código de conexão…</p>
-          : <p>Confirmações e avisos só saem com um número conectado. Use um chip dedicado da empresa.</p>}
-    </div>}
-  </section>
+  }, [pairing, revision])
+  return <>
+    <div className="heading"><div><h1>WhatsApp</h1><p>Provedor de envio, conexão do número e avisos automáticos para a coordenação.</p></div></div>
+    {error && !overview ? <Message appearance="danger" role="alert">Não foi possível consultar o WhatsApp. Confira o valor de <code>WHATSAPP_PROVIDER</code> no servidor.</Message>
+      : !overview ? <Loading>Consultando o WhatsApp…</Loading> : <>
+        <Providers overview={overview} />
+        {overview.provider === 'wppconnect' && overview.configured && <Session overview={overview} refresh={() => setRevision(n => n + 1)} />}
+      </>}
+    <AlertChannel />
+  </>
 }
 
-export function AlertWhatsApp() {
+function AlertChannel() {
   const [channel, setChannel] = useState<Channel | null>(null)
   const [editing, setEditing] = useState<Channel | null>(null)
   const [error, setError] = useState(false)
@@ -162,10 +199,9 @@ export function AlertWhatsApp() {
 
   return <>
     {notice && <Message appearance="success" role="status">{notice}</Message>}
-    <WhatsAppSession />
-    <section className="card alert-channel" aria-label="WhatsApp da coordenação">
+    <section className="card alert-channel" aria-label="Avisos de ponto para a coordenação">
       <div className="card-header">
-        <Icon name="chat" size={24} /><h2>WhatsApp da coordenação</h2>
+        <Icon name="chat" size={24} /><h2>Avisos de ponto para a coordenação</h2>
         {error ? <><small>Falha ao consultar avisos.</small><button onClick={refresh}>Atualizar</button></>
           : !channel ? <small>Consultando…</small> : <>
             <Lozenge appearance={channel.enabled ? 'success' : 'neutral'}>

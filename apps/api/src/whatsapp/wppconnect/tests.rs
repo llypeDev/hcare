@@ -163,13 +163,12 @@ async fn text_confirmation_flow(pool: PgPool) {
 
 #[test]
 fn session_state_for_the_panel() {
-    let closed = read_state(Some(&json!({"status":null,"qrcode":null})));
-    assert_eq!(closed.status.as_deref(), Some("CLOSED"));
-    let pairing = read_state(Some(&json!({"status":"QRCODE","qrcode":"data:image/png;base64,AAAA"})));
-    assert_eq!(pairing.qrcode.as_deref(), Some("data:image/png;base64,AAAA"));
-    let unsafe_image = read_state(Some(&json!({"status":"QRCODE","qrcode":"javascript:alert(1)"})));
-    assert_eq!(unsafe_image.qrcode, None);
-    let connected = read_state(Some(&json!({"status":"CONNECTED","qrcode":"data:image/png;base64,AAAA"})));
-    assert_eq!((connected.status.as_deref(), connected.qrcode), (Some("CONNECTED"), None));
-    assert_eq!(read_state(None).status.as_deref(), Some("OFFLINE"));
+    let state = |value: Value| read_state(Some(&value));
+    assert_eq!(state(json!({"status":null,"qrcode":null})).0, "CLOSED");
+    let pairing = state(json!({"status":"QRCODE","qrcode":"data:image/png;base64,AAAA"}));
+    assert_eq!(pairing.1.as_deref(), Some("data:image/png;base64,AAAA"));
+    assert_eq!(state(json!({"status":"QRCODE","qrcode":"javascript:alert(1)"})).1, None);
+    let connected = state(json!({"status":"CONNECTED","qrcode":"data:image/png;base64,AAAA"}));
+    assert_eq!(connected, ("CONNECTED".to_owned(), None));
+    assert_eq!(read_state(None).0, "OFFLINE");
 }

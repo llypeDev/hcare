@@ -1,5 +1,9 @@
+use super::meta::{Api, receive_signed};
 use super::*;
-use axum::{Router, routing::post};
+use axum::{Router, body::Bytes, http::HeaderMap, routing::post};
+use hmac::{Hmac, Mac};
+use serde_json::{Value, json};
+use sha2::Sha256;
 
 pub(super) async fn webhook(pool: &PgPool, mut value: Value) {
     value["metadata"] = json!({"phone_number_id":"business-test"});
@@ -25,11 +29,7 @@ pub(super) async fn webhook(pool: &PgPool, mut value: Value) {
 }
 
 fn meta(url: &str) -> Route {
-    Route::Meta {
-        url: url.into(),
-        access: "dummy".into(),
-        template: "confirmacao_plantao".into(),
-    }
+    Route::Meta(Api::test(url, "confirmacao_plantao"))
 }
 
 #[test]

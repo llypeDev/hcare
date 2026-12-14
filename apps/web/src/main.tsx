@@ -8,12 +8,13 @@ import { WeeklySchedule } from './WeeklySchedule'
 import { UsersPage } from './UsersPage'
 import { Today } from './Today'
 import { TimePage } from './TimePage'
+import { WhatsAppPage } from './WhatsAppPage'
 import type { CatalogKind } from './catalog'
 import { AuthGate, UserMenu, useCanEdit, useSession } from './auth'
 import { Brand, Icon, type IconName } from './ui'
 import './style.css'
 
-type Page = 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'stock' | 'billing' | CatalogKind
+type Page = 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
 type Section = 'Operação' | 'Gestão' | 'Cadastros'
 type Link = { page: Page, title: string, section: Section, icon: IconName }
 const navigation: Link[] = [
@@ -23,6 +24,7 @@ const navigation: Link[] = [
   { page: 'time', title: 'Ponto e pré-folha', section: 'Operação', icon: 'clock' },
   { page: 'billing', title: 'Faturamento', section: 'Gestão', icon: 'billing' },
   { page: 'stock', title: 'Estoque', section: 'Gestão', icon: 'stock' },
+  { page: 'whatsapp', title: 'WhatsApp', section: 'Gestão', icon: 'chat' },
   { page: 'professionals', title: 'Profissionais', section: 'Cadastros', icon: 'people' },
   { page: 'locations', title: 'Locais de atendimento', section: 'Cadastros', icon: 'location' },
   { page: 'users', title: 'Usuários', section: 'Cadastros', icon: 'users' },
@@ -48,7 +50,7 @@ function App() {
   const [startAlerts, setStartAlerts] = useState(false)
   const canEdit = useCanEdit()
   const drawer = useRef<HTMLDialogElement>(null)
-  const links = worker ? [] : navigation.filter(item => canEdit || !['users', 'stock', 'billing'].includes(item.page))
+  const links = worker ? [] : navigation.filter(item => canEdit || !['users', 'stock', 'billing', 'whatsapp'].includes(item.page))
   const current = links.find(item => item.page === page)
   function navigate(next: Page) {
     drawer.current?.close()
@@ -95,7 +97,7 @@ function App() {
       {page === 'billing' ? <BillingPage /> : page === 'stock' ? <StockPage /> :
         page === 'time' ? <TimePage worker={worker} startAlerts={startAlerts} /> : page === 'shifts' ? <Today openCoverage={() => setPage('coverage')}
         openAlerts={() => { setStartAlerts(true); setPage('time') }} /> : page === 'week' ? <WeeklySchedule /> :
-        page === 'coverage' ? <CoveragePage /> : page === 'users' ? <UsersPage /> : <CatalogPage kind={page} />}
+        page === 'coverage' ? <CoveragePage /> : page === 'users' ? <UsersPage /> : page === 'whatsapp' ? <WhatsAppPage /> : <CatalogPage kind={page} />}
     </main>
   </div>
 }

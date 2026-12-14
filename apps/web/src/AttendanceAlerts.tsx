@@ -2,7 +2,7 @@ import { Choice } from './Choice'
 import { DateControl } from './DateControl'
 import { useState, type FormEvent } from 'react'
 import { useCanEdit } from './auth'
-import { AlertWhatsApp, DeliveryBadge, type Delivery } from './AlertWhatsApp'
+import { DeliveryBadge, type Delivery } from './WhatsAppPage'
 import { record, today, useReport } from './time'
 import { EmptyState, FormDialog, Icon, Loading, Lozenge, matches, Message, NoResults, SearchField, type Appearance } from './ui'
 
@@ -109,9 +109,8 @@ export function AttendanceAlerts() {
         </Choice>
         <SearchField placeholder="Profissional, local ou nº do plantão" value={query} onChange={setQuery} />
       </div>
-      <p>Limites definidos em Locais. A primeira entrada válida inclui substitutos. Plantões sem cobertura ficam na fila de Coberturas até o término.</p>
+      <p>Limites definidos em Locais. A primeira entrada válida inclui substitutos. Plantões sem cobertura ficam na fila de Coberturas até o término. Os avisos automáticos são ativados na página WhatsApp.</p>
     </div>
-    {canEdit && <AlertWhatsApp />}
     {saved && <Message appearance="success" role="status">Conferência registrada.</Message>}
     <section className="card">
       <div className="card-header"><h2>Alertas do dia</h2>

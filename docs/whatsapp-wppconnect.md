@@ -52,7 +52,7 @@ Reinicie a API. As variáveis da Meta (`WHATSAPP_GRAPH_VERSION`, `WHATSAPP_ACCES
 
 ## 3. Parear o número
 
-1. Entre no painel com o perfil de coordenação e abra **Ponto e pré-folha → Alertas**. O cartão **Conexão do WhatsApp** aparece no topo.
+1. Entre no painel com o perfil de coordenação e abra **WhatsApp** no menu Gestão. O cartão **Conexão do número** aparece abaixo do provedor.
 2. Selecione **Conectar número** e aguarde o código QR.
 3. No celular do chip remetente, abra **WhatsApp → Dispositivos conectados → Conectar dispositivo** e leia o código.
 4. O cartão passa para **Conectado**. A sessão é retomada sozinha quando o serviço reinicia.
@@ -69,7 +69,7 @@ homecare-api check-whatsapp --online
 O primeiro comando confere o formato das variáveis. O segundo consulta o serviço e confirma se a sessão está conectada. Nenhum dos dois envia mensagem.
 
 - **Confirmação de plantão.** Funciona assim que a sessão conecta. Faça o piloto com um profissional que autorizou o contato: [procedimento](../README.md#confirmação-de-plantão-pelo-whatsapp).
-- **Avisos de ponto.** Continuam desativados até a coordenação selecionar **Ativar avisos** no cartão **WhatsApp da coordenação**. Trocar o provedor ou o destino exige ativar de novo.
+- **Avisos de ponto.** Continuam desativados até a coordenação selecionar **Ativar avisos** no cartão **Avisos de ponto para a coordenação**, na mesma página. Trocar o provedor ou o destino exige ativar de novo.
 
 ## Situações de envio
 

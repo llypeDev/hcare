@@ -82,6 +82,8 @@ A variável `WHATSAPP_PROVIDER` escolhe por onde as mensagens saem. Confirmaçõ
 | `meta` (padrão) | API oficial da Meta, com modelos aprovados, botões e webhook assinado. | [WhatsApp Business](docs/whatsapp-business.md) |
 | `wppconnect` | Serviço [wppconnect-server](https://github.com/wppconnect-team/wppconnect-server) com um número pareado por código QR. Texto livre e resposta digitada, sem cadastro na Meta. Não oficial: o número pode ser bloqueado. | [wppconnect-server](docs/whatsapp-wppconnect.md) |
 
+No painel, a página **WhatsApp** (menu Gestão, perfil de coordenação) mostra o provedor em uso, a conexão do número no caso do wppconnect e a ativação dos avisos de ponto.
+
 As duas seções abaixo descrevem a ativação pela API oficial. Com `wppconnect`, a operação no painel é a mesma e a configuração segue o guia próprio.
 
 ## Avisos de ponto pelo WhatsApp
@@ -97,7 +99,7 @@ O envio automático começa **desativado**. Esta versão avisa um número indivi
 
    Use como exemplos `42`, `14/12/2026 07:00` e `Entrada pendente`. O modelo de aceite e recusa dos profissionais é separado. Consulte o [exemplo de envio da Meta](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text).
 3. No ambiente privado do servidor, defina `WHATSAPP_ALERT_PHONE` com o número autorizado da coordenação, incluindo `+`, DDI, DDD e número. Defina `WHATSAPP_ALERT_TEMPLATE` com o nome do modelo aprovado. Reinicie a API. Os campos estão em [.env.example](.env.example).
-4. Em **Ponto e pré-folha → Alertas → WhatsApp da coordenação**, confira os últimos quatro dígitos e o modelo, selecione **Ativar avisos** e confirme a autorização do destinatário. Para interromper novos envios, use **Pausar avisos**. A alteração do remetente, do destino, do modelo ou do segredo exige ativação para a nova configuração.
+4. Em **WhatsApp → Avisos de ponto para a coordenação**, confira os últimos quatro dígitos e o modelo, selecione **Ativar avisos** e confirme a autorização do destinatário. Para interromper novos envios, use **Pausar avisos**. A alteração do remetente, do destino, do modelo ou do segredo exige ativação para a nova configuração.
 5. Para o piloto, acompanhe um plantão de teste após a ativação. Consulte **Ver detalhes** para conferir as últimas 20 tentativas. “Enviado” indica aceite da API da Meta. “Entregue” depende do retorno do webhook. O DP vê o estado do aviso na linha do alerta e não gerencia o canal.
 
 **Quando há envio.** A API verifica os eventos mesmo com o navegador fechado, em lotes de até 20, com pausa de 20 segundos entre ciclos. Cada etapa atual pode gerar um aviso. A entrada pendente pode evoluir para possível falta, entrada em atraso ou encerramento sem entrada. Uma conferência comum encerra o aviso pendente. Uma falta confirmada pela coordenação é uma etapa distinta. O servidor verifica o estado novamente antes da chamada externa. Avisos já encaminhados podem chegar após uma mudança.
@@ -192,7 +194,9 @@ Em **Profissionais**, alterne entre **Lista** e **Cards**. Ao criar ou editar um
 
 Em **Locais de atendimento**, a visualização **Mapa** mostra os locais que têm marcador. Use **Marcar no mapa** ou **Editar** para posicionar um local com um clique no mapa. O marcador não ativa a conferência de ponto, que continua dependendo do raio informado. O mapa carrega imagens de `tile.openstreetmap.org`, então o navegador precisa de acesso a esse endereço. Sem ele, a lista continua disponível.
 
-No formulário do local, **Localizar endereço no mapa** envia o texto do campo **Endereço** ao Nominatim (`nominatim.openstreetmap.org`) e posiciona o marcador no primeiro resultado. A consulta só acontece ao clicar no botão e prioriza a região de um local já marcado. Confira o endereço encontrado antes de salvar. Sem cidade no endereço, o primeiro local cadastrado pode cair em outro município.
+No formulário do local, informe o **CEP** e, se quiser, o **Número** e use **Buscar CEP**. O painel consulta o ViaCEP (`viacep.com.br`), preenche o campo **Endereço** com rua, bairro, cidade e UF e posiciona o marcador no trecho da rua com o CEP mais próximo. O CEP e o número não são campos separados no cadastro: ficam gravados dentro do texto do endereço.
+
+Sem CEP, **Localizar endereço no mapa** envia o texto do campo **Endereço** ao Nominatim (`nominatim.openstreetmap.org`) e posiciona o marcador no primeiro resultado. A consulta só acontece ao clicar no botão e prioriza a região de um local já marcado. Confira o endereço encontrado antes de salvar. Sem cidade no endereço, o primeiro local cadastrado pode cair em outro município.
 
 Na tela **Plantões de hoje**, selecione um dos totais para filtrar os plantões por situação ou busque por profissional e local. Na **Linha do tempo**, o traço vertical marca a hora de São Paulo. No computador, passe o cursor sobre os horários no cabeçalho da tabela ou use as setas do teclado com a régua em foco para consultar quantos dos plantões exibidos cobrem aquele horário. As situações são calculadas pelos horários da escala e não comprovam presença.
 

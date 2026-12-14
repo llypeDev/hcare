@@ -110,7 +110,7 @@ fn app(pool: PgPool) -> Router {
         .route("/api/stock", get(operations::stock::list).post(operations::stock::create))
         .route("/api/stock/{id}/movements", get(operations::stock::history).post(operations::stock::adjust))
         .route("/api/time/alerts/whatsapp", get(whatsapp::notifications::status).put(whatsapp::notifications::configure))
-        .route("/api/whatsapp/session", get(whatsapp::wppconnect::session).post(whatsapp::wppconnect::connect))
+        .route("/api/whatsapp/session", get(whatsapp::overview).post(whatsapp::wppconnect::connect))
         .route("/api/users", get(auth::list_users).post(auth::create_user))
         .route("/api/users/{id}", put(auth::update_user))
         .route_layer(middleware::from_fn(auth::editor_only))
@@ -153,7 +153,7 @@ fn app(pool: PgPool) -> Router {
         .route("/api/auth/logout", post(auth::logout))
         .route(
             "/webhooks/whatsapp",
-            get(whatsapp::verify).post(whatsapp::receive),
+            get(whatsapp::meta::verify).post(whatsapp::meta::receive),
         )
         .route("/webhooks/wppconnect/{token}", post(whatsapp::wppconnect::receive))
         .route("/webhooks/asaas", post(integration::webhook))

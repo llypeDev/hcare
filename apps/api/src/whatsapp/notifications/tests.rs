@@ -25,11 +25,7 @@ async fn setup(pool: &PgPool) -> Channel {
 }
 
 fn meta(url: &str) -> Route {
-    Route::Meta {
-        url: url.into(),
-        access: "test".into(),
-        template: "alerta_ponto".into(),
-    }
+    Route::Meta(meta::Api::test(url, "alerta_ponto"))
 }
 
 fn change(enabled: bool, revision: i32) -> Change {

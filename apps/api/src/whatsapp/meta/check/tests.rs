@@ -28,7 +28,7 @@ fn config_formats_match_sender_requirements() {
 
 fn alert_model() -> Value {
     let mut model: Value = serde_json::from_str(include_str!(
-        "../../../../../docs/whatsapp/alerta_ponto.json"
+        "../../../../../../docs/whatsapp/alerta_ponto.json"
     ))
     .unwrap();
     model["status"] = json!("APPROVED");
@@ -51,7 +51,7 @@ fn alert_model_needs_approval_and_correct_parameters() {
         assert!(check_template(&model).is_err());
     }
     let mut other: Value = serde_json::from_str(include_str!(
-        "../../../../../docs/whatsapp/confirmacao_plantao.json"
+        "../../../../../../docs/whatsapp/confirmacao_plantao.json"
     ))
     .unwrap();
     other["status"] = json!("APPROVED");

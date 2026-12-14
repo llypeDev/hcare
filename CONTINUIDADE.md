@@ -74,8 +74,9 @@ O painel usa [Untitled UI React](https://www.untitledui.com/react), Tailwind CSS
 | [TimePage.tsx](apps/web/src/TimePage.tsx), [Payroll.tsx](apps/web/src/Payroll.tsx), [time.ts](apps/web/src/time.ts) | Meu ponto, conferência, lançamento manual, anulação e exportação CSV do filtro atual. |
 | [geolocation.rs](apps/api/src/geolocation.rs), [Geolocation.tsx](apps/web/src/Geolocation.tsx) | Cadastro de referência e comparação pontual com a precisão reportada. |
 | [alerts.rs](apps/api/src/alerts.rs), [AttendanceAlerts.tsx](apps/web/src/AttendanceAlerts.tsx) | Alertas recalculados pela escala e primeira entrada válida, atalho em Hoje e conferência pela coordenação. |
-| [notifications.rs](apps/api/src/whatsapp/notifications.rs), [AlertWhatsApp.tsx](apps/web/src/AlertWhatsApp.tsx) | Ativação explícita para um destino mascarado, processamento no servidor e histórico de entregas. Confira o [procedimento de ativação](README.md#avisos-de-ponto-pelo-whatsapp). |
-| [whatsapp.rs](apps/api/src/whatsapp.rs), [tests.rs](apps/api/src/whatsapp/tests.rs) | Escolha do provedor, envio à Graph API, autenticação do webhook, aplicação dos retornos e teste com servidor HTTP local. |
+| [notifications.rs](apps/api/src/whatsapp/notifications.rs), [WhatsAppPage.tsx](apps/web/src/WhatsAppPage.tsx) | Ativação explícita para um destino mascarado, processamento no servidor e histórico de entregas. Confira o [procedimento de ativação](README.md#avisos-de-ponto-pelo-whatsapp). |
+| [whatsapp.rs](apps/api/src/whatsapp.rs), [tests.rs](apps/api/src/whatsapp/tests.rs) | Núcleo comum aos provedores: variáveis, escolha do provedor, conteúdo das mensagens, pedido de confirmação, registro de entrega e resumo para a página WhatsApp. |
+| [meta.rs](apps/api/src/whatsapp/meta.rs), [check.rs](apps/api/src/whatsapp/meta/check.rs) | API oficial: envio de templates à Graph API, webhook assinado e diagnóstico de leitura da conta. |
 | [wppconnect.rs](apps/api/src/whatsapp/wppconnect.rs), [tests.rs](apps/api/src/whatsapp/wppconnect/tests.rs) | Provedor não oficial: envio de texto pelo wppconnect-server, webhook com token, respostas digitadas e pareamento por código QR. |
 | [Entrada do painel](apps/web/src/main.tsx), [package.json](apps/web/package.json), [vite.config.ts](apps/web/vite.config.ts) | Navegação por estado React, tela de hoje, tema, dependências e proxy. React 19, TypeScript 5 e Vite 7. |
 | [CatalogPage.tsx](apps/web/src/CatalogPage.tsx), [catalog.ts](apps/web/src/catalog.ts) | Formulários, listas e carregamento de opções de profissionais e locais. |
@@ -156,7 +157,7 @@ As rotas administrativas exigem sessão criada por `POST /api/auth/login` e guar
 | `POST /api/shifts/{id}/confirmation` | Corpo com `version`, `phone` e `authorized`. Envia para o telefone conferido no cadastro. Resposta `202` indica aceite da solicitação pela API da Meta. |
 | `GET /webhooks/whatsapp`, `POST /webhooks/whatsapp` | GET responde ao desafio de verificação; POST valida assinatura e processa eventos do número remetente configurado. |
 | `POST /webhooks/wppconnect/{token}` | Eventos do wppconnect-server. Exige `WHATSAPP_PROVIDER=wppconnect` e o token de `WPPCONNECT_WEBHOOK_TOKEN`. Processa `onack` e `onmessage` da sessão configurada. |
-| `GET/POST /api/whatsapp/session` | Apenas coordenação. O GET retorna provedor, estado da sessão e o código QR durante o pareamento. O POST inicia a sessão no wppconnect-server. |
+| `GET/POST /api/whatsapp/session` | Apenas coordenação. O GET retorna o provedor em uso, se está configurado e, no wppconnect, o estado da sessão e o código QR durante o pareamento. O POST inicia a sessão no wppconnect-server. |
 
 **Interpretação dos retornos.** Nas operações de escala, `409` pode ser um fluxo normal de prévia ou conflito. O formato da resposta é específico de cada rota. `412` indica referência desatualizada e `422` aparece em validações de negócio. No envio de WhatsApp, `409` também cobre solicitação já existente, telefone alterado ou plantão que mudou/já começou. Consulte a mensagem do backend antes de sugerir uma nova tentativa.
 
@@ -190,7 +191,7 @@ Em **14/12/2026** foi adicionado um segundo provedor, escolhido por `WHATSAPP_PR
 
 ### Avisos de ponto pelo WhatsApp
 
-O envio automático para a coordenação é independente do envio manual de confirmações aos profissionais. A primeira ativação exige `WHATSAPP_ALERT_PHONE`, `WHATSAPP_ALERT_TEMPLATE`, as credenciais compartilhadas da Meta e autorização em **Ponto → Alertas**. O servidor começa com o canal desativado. A tarefa roda dentro da API HTTP. Os comandos de administração de usuários não iniciam envios.
+O envio automático para a coordenação é independente do envio manual de confirmações aos profissionais. A primeira ativação exige `WHATSAPP_ALERT_PHONE`, as credenciais do provedor em uso e autorização na página **WhatsApp**. O servidor começa com o canal desativado. A tarefa roda dentro da API HTTP. Os comandos de administração de usuários não iniciam envios.
 
 As tentativas são persistidas antes da chamada HTTP e passam por nova verificação de situação e autorização. Conferir um alerta interrompe seu envio pendente. Confirmar uma falta cria uma etapa própria quando o plantão ainda está na janela de uma hora após o encerramento. O webhook assinado usa o identificador da mensagem ou o token da tentativa para atualizar o histórico. Não reenviar avisos incertos sem conciliar o resultado com o provedor.
 
