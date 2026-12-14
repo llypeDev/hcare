@@ -178,7 +178,7 @@ function AutomaticPresence() {
       {settings?.automatic && <div className="actions"><button disabled={saving} onClick={() => change(false)}>Pausar pedido automático</button></div>}
     </div>
     <div className="alert-channel-details">
-      <p>No início de cada plantão, o servidor pede ao profissional uma foto no local e a localização atual. Dentro do raio cadastrado no local, a entrada é registrada sozinha. Fora dele, a coordenação confere em <strong>Ponto e pré-folha → Presença</strong>, onde também dá para pedir manualmente.</p>
+      <p>No início de cada plantão, o servidor pede ao profissional uma foto no local e a localização em tempo real. Dentro do raio cadastrado no local, a entrada é registrada sozinha. Fora dele, a coordenação confere em <strong>Ponto e pré-folha → Presença</strong>, onde também dá para pedir manualmente.</p>
       {error && <Message appearance="danger" role="alert">{error}</Message>}
       {settings && !settings.available && <Message appearance="warning" role="status">Disponível apenas com o provedor WPPConnect configurado.</Message>}
       {settings?.available && !settings.automatic && <>

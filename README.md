@@ -134,16 +134,16 @@ Referências da Meta: [modelos com botões](https://developers.facebook.com/docs
 
 ## Presença pelo WhatsApp
 
-Com o provedor `wppconnect`, o profissional registra a entrada respondendo a um pedido com uma **foto** e a **localização atual**. A API oficial ainda não carrega esse fluxo.
+Com o provedor `wppconnect`, o profissional registra a entrada respondendo a um pedido com uma **foto** e a **localização em tempo real**. A API oficial ainda não carrega esse fluxo.
 
 1. **Pedido.** Em **Ponto e pré-folha → Presença**, a coordenação seleciona **Solicitar presença** no plantão e declara a autorização do profissional. Para pedir sozinho no início de cada plantão, ative **Pedido automático** em **WhatsApp → Presença pelo WhatsApp**. O automático vale para plantões que começam depois da ativação, até 30 minutos após o início, com telefone cadastrado e sem entrada no ponto.
-2. **Resposta.** O profissional envia, na mesma conversa, uma foto e a localização (clipe → Localização → Localização atual). Um link do Google Maps com coordenadas também serve. A ordem não importa e cada envio recebe uma confirmação.
+2. **Resposta.** O profissional envia, na mesma conversa, uma foto e a **localização em tempo real** (clipe → Localização → Localização em tempo real, 15 minutos). A ordem não importa e cada envio recebe uma confirmação. A opção "Localização atual" e links de mapa são recusados, porque deixam escolher qualquer ponto; nesse caso o profissional recebe a orientação de como enviar.
 3. **Validação.** Com as duas evidências, o servidor mede a distância até a posição cadastrada em **Locais**. Dentro do raio, a entrada é registrada no ponto com o horário da última evidência e o profissional é avisado. Fora do raio, ou em local sem raio, o pedido fica em **Conferir**: a coordenação vê a foto, o mapa e a distância e escolhe **Confirmar presença** ou **Recusar**, com justificativa.
 4. **Saída.** O profissional envia `SAÍDA` na conversa para encerrar a jornada aberta pelo WhatsApp. Quem tem login continua podendo usar **Meu ponto**.
 
 **O que fica guardado.** A foto (reduzida para até 1280 px), as coordenadas, a distância e o raio usados na comparação ficam no pedido, visíveis apenas para quem tem escrita em Ponto. Diferente da conferência de localização do aplicativo, aqui a evidência é mantida. Combine isso com os profissionais antes de ativar.
 
-**Limites.** O WhatsApp aceita o envio de um ponto escolhido no mapa, então a localização é um indício e a foto não passa por reconhecimento facial. Fotos enviadas como documento são ignoradas. A jornada aberta pelo WhatsApp não tem intervalo. Mensagens de quem não tem pedido aberto são descartadas.
+**Limites.** A localização em tempo real vem do GPS do aparelho e não pode ser arrastada no WhatsApp, mas um aplicativo de localização falsa instalado no celular ainda consegue enganá-la. A foto não passa por reconhecimento facial. Fotos enviadas como documento são ignoradas. A jornada aberta pelo WhatsApp não tem intervalo. Mensagens de quem não tem pedido aberto são descartadas.
 
 ## Estrutura
 

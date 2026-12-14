@@ -8,21 +8,18 @@ use std::sync::{
 };
 
 #[test]
-fn reads_coordinates_and_exit_words() {
-    let pin = json!({"type":"location","lat":-30.0346,"lng":"-51.2177"});
-    assert_eq!(coordinates(&pin), Some((-30.0346, -51.2177)));
-    for link in [
-        "https://maps.google.com/?q=-30.0346,-51.2177",
-        "Estou aqui https://www.google.com/maps/@-30.0346,-51.2177,17z",
-        "https://www.google.com/maps/search/?api=1&query=-30.0346%2C-51.2177",
-        "https://maps.apple.com/?ll=-30.0346,-51.2177",
-    ] {
-        assert_eq!(coordinates(&json!({"type":"chat","body":link})), Some((-30.0346, -51.2177)), "{link}");
+fn only_live_locations_count() {
+    let live = |fields: Value| matches!(place(&fields), Some(Place::Live(lat, lng)) if (lat, lng) == (-30.0346, -51.2177));
+    assert!(live(json!({"type":"location","isLive":true,"lat":-30.0346,"lng":"-51.2177"})));
+    assert!(live(json!({"type":"live_location","lat":-30.0346,"lng":-51.2177})));
+    // "Current location" lets the sender drag the pin, so it is the same as any place.
+    assert!(matches!(place(&json!({"type":"location","lat":-30.0346,"lng":-51.2177})), Some(Place::Pinned)));
+    assert!(matches!(place(&json!({"type":"location","isLive":false,"lat":-30.0,"lng":-51.0})), Some(Place::Pinned)));
+    assert!(matches!(place(&json!({"type":"live_location"})), Some(Place::Unfixed)));
+    assert!(matches!(place(&json!({"type":"live_location","lat":-95.0,"lng":10.0})), Some(Place::Unfixed)));
+    for body in ["https://maps.google.com/?q=-30.0346,-51.2177", "cheguei"] {
+        assert!(place(&json!({"type":"chat","body":body})).is_none());
     }
-    for body in ["cheguei", "https://example.com/?q=-30.03,-51.21", "https://maps.google.com/?q=Rua+A", "https://maps.google.com/?q=95.0,10.0"] {
-        assert_eq!(coordinates(&json!({"type":"chat","body":body})), None, "{body}");
-    }
-    assert_eq!(coordinates(&json!({"type":"location","lat":-95.0,"lng":10.0})), None);
     assert!(leaving(&json!({"body":" Saída. "})));
     assert!(leaving(&json!({"body":"SAIDA"})));
     assert!(!leaving(&json!({"body":"saída às 19h?"})));
@@ -100,7 +97,7 @@ async fn photo_and_location_confirm_presence(pool: PgPool) {
     assert!(send_request(pool, gateway, &client, 1, 1, None).await.unwrap().is_none());
     assert!(send_request(pool, gateway, &client, 3, 1, Some(1)).await.unwrap().is_none());
     assert_eq!(due(pool).await.unwrap(), [(2, 1)]);
-    assert!(last().contains("localização atual"));
+    assert!(last().contains("localização em tempo real"));
 
     // Other messages stay with the confirmation flow. Strangers' media is dropped.
     assert!(!feed(message("chat", "5511000000001@c.us", json!({"body":"1"}))).await);
@@ -110,12 +107,23 @@ async fn photo_and_location_confirm_presence(pool: PgPool) {
     // Inside the radius the entry is recorded when the second piece arrives.
     assert!(feed(message("image", "5511000000001@c.us", json!({}))).await);
     assert_eq!(state(1).await, (None, None, None, true));
-    assert!(last().contains("envie sua *localização atual*"));
-    assert!(feed(message("location", "5511000000001@c.us", json!({"lat":-30.0350,"lng":-51.2177}))).await);
+    assert!(last().contains("envie sua *localização em tempo real*"));
+    // A pin next to the site is refused and told why. So is a typed link.
+    assert!(feed(message("location", "5511000000001@c.us", json!({"lat":-30.0346,"lng":-51.2177}))).await);
+    assert!(last().contains("localização fixa não é aceita"));
+    assert!(!feed(message("chat", "5511000000001@c.us", json!({"body":"https://maps.google.com/?q=-30.0346,-51.2177"}))).await);
+    assert_eq!(state(1).await, (None, None, None, true));
+    // The live share counts, whether as the message itself or as one of its updates.
+    let mut update = message("live_location", "5511000000001@c.us", json!({"lat":-30.0350,"lng":-51.2177,"update":true}));
+    update["id"] = Value::Null;
+    assert!(feed(update.clone()).await);
     let (outcome, metres, period, _) = state(1).await;
     assert_eq!(outcome.as_deref(), Some("confirmed"));
     assert!((40..=50).contains(&metres.unwrap()));
     assert!(last().contains("Presença confirmada"));
+    let sent = texts.lock().unwrap().len();
+    assert!(feed(update).await);
+    assert_eq!(texts.lock().unwrap().len(), sent);
     let (recorder, open): (Option<i32>, bool) =
         sqlx::query_as("SELECT recorded_by,exited_at IS NULL FROM work_periods WHERE id=$1")
             .bind(period.unwrap()).fetch_one(pool).await.unwrap();
@@ -145,7 +153,7 @@ async fn photo_and_location_confirm_presence(pool: PgPool) {
     send_request(pool, gateway, &client, 2, 1, Some(1)).await.unwrap();
     // WhatsApp may report the sender without the ninth digit and no stored ID to match.
     sqlx::query("UPDATE presence_requests SET recipient='5511900000002',wa_id=NULL WHERE shift_id=2").execute(pool).await.unwrap();
-    assert!(feed(message("chat", "551100000002@c.us", json!({"body":"https://maps.google.com/?q=-30.10,-51.30"}))).await);
+    assert!(feed(message("location", "551100000002@c.us", json!({"isLive":true,"lat":-30.10,"lng":-51.30}))).await);
     sqlx::query("UPDATE presence_requests SET photo=$1,photo_at=now() WHERE shift_id=2")
         .bind(jpeg(8)).execute(pool).await.unwrap();
     let request: i32 = sqlx::query_scalar("SELECT id FROM presence_requests WHERE shift_id=2").fetch_one(pool).await.unwrap();

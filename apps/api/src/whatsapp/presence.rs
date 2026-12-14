@@ -52,7 +52,7 @@ fn gateway() -> Result<Gateway, Error> {
 
 fn request_text(start: &str, end: &str) -> String {
     format!(
-        "*Homecare — registro de presença*\n\nPlantão de {start} até {end} (horário de São Paulo).\n\nPara registrar sua entrada, envie nesta conversa:\n1. Uma *foto* sua no local do atendimento\n2. Sua *localização atual* (clipe ou + → Localização → Localização atual)\n\nA foto e a localização ficam registradas no plantão para conferência."
+        "*Homecare — registro de presença*\n\nPlantão de {start} até {end} (horário de São Paulo).\n\nPara registrar sua entrada, envie nesta conversa:\n1. Uma *foto* sua no local do atendimento\n2. Sua *localização em tempo real* (clipe ou + → Localização → *Localização em tempo real*, 15 minutos)\n\nA foto e a localização ficam registradas no plantão para conferência."
     )
 }
 
@@ -223,30 +223,34 @@ async fn send_due(pool: &PgPool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-/// Coordinates from a location message, or from a maps link typed as text.
-fn coordinates(event: &Value) -> Option<(f64, f64)> {
-    let number = |value: &Value| value.as_f64().or_else(|| value.as_str()?.trim().parse().ok());
-    let point = if event["type"] == "location" {
-        (number(&event["lat"])?, number(&event["lng"])?)
-    } else {
-        let body = event["body"].as_str()?;
-        let host = ["google.com/maps", "maps.google.", "maps.apple.com"];
-        if !host.iter().any(|host| body.contains(host)) {
-            return None;
-        }
-        let pair = ["?q=", "&q=", "query=", "ll=", "/@", "loc:"]
-            .iter()
-            .find_map(|mark| body.split_once(mark))?
-            .1
-            .replace("%2C", ",")
-            .replace("%2c", ",");
-        let mut parts = pair
-            .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
-            .filter(|part| !part.is_empty());
-        (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?)
-    };
-    ((-90.0..=90.0).contains(&point.0) && (-180.0..=180.0).contains(&point.1)).then_some(point)
+enum Place {
+    /// Shared in real time: WhatsApp reads it from the device and offers no way to edit it.
+    Live(f64, f64),
+    /// A pin the sender may have dragged anywhere on the map. Never evidence.
+    Pinned,
+    /// A live share that has not reported a position yet.
+    Unfixed,
 }
+
+/// Only a live location counts. A typed link or a chosen pin proves nothing.
+fn place(event: &Value) -> Option<Place> {
+    let kind = event["type"].as_str()?;
+    if kind != "location" && kind != "live_location" {
+        return None;
+    }
+    if kind == "location" && event["isLive"] != true {
+        return Some(Place::Pinned);
+    }
+    let number = |value: &Value| value.as_f64().or_else(|| value.as_str()?.trim().parse().ok());
+    Some(match (number(&event["lat"]), number(&event["lng"])) {
+        (Some(lat), Some(lng)) if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lng) => {
+            Place::Live(lat, lng)
+        }
+        _ => Place::Unfixed,
+    })
+}
+
+const LIVE_ONLY: &str = "Para confirmar a presença, envie a *localização em tempo real*: clipe ou + → Localização → *Localização em tempo real* (15 minutos). A localização fixa não é aceita.";
 
 fn leaving(event: &Value) -> bool {
     let text = event["body"].as_str().unwrap_or_default().trim().to_lowercase();
@@ -284,10 +288,27 @@ pub(super) async fn incoming(
     event: &Value,
 ) -> Result<bool, sqlx::Error> {
     let kind = event["type"].as_str().unwrap_or_default();
-    let point = coordinates(event);
+    let place = place(event);
     let exit = kind == "chat" && leaving(event);
-    if kind != "image" && point.is_none() && !exit {
+    if kind != "image" && place.is_none() && !exit {
         return Ok(false);
+    }
+    // A live share repeats its position every few seconds. Only a request still
+    // missing a location has any use for the repeats.
+    let update = event["update"] == true;
+    if matches!(place, Some(Place::Unfixed)) {
+        return Ok(true);
+    }
+    if update {
+        let wanted: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM presence_requests r JOIN shifts s ON s.id=r.shift_id
+             WHERE r.outcome IS NULL AND r.located_at IS NULL AND s.ends_at>clock_timestamp())",
+        )
+        .fetch_one(pool)
+        .await?;
+        if !wanted {
+            return Ok(true);
+        }
     }
     let Ok(client) = client() else {
         return Ok(true);
@@ -316,16 +337,24 @@ pub(super) async fn incoming(
         let Some(id) = open else {
             return Ok(true);
         };
-        if let Some((latitude, longitude)) = point {
-            sqlx::query(
+        if let Some(Place::Pinned) = place {
+            Some(LIVE_ONLY.to_owned())
+        } else if let Some(Place::Live(latitude, longitude)) = place {
+            // A repeat never replaces the position the request already has.
+            let stored = sqlx::query(
                 "UPDATE presence_requests SET latitude=$2,longitude=$3,located_at=clock_timestamp()
-                 WHERE id=$1 AND outcome IS NULL",
+                 WHERE id=$1 AND outcome IS NULL AND ($4 OR located_at IS NULL)",
             )
             .bind(id)
             .bind(latitude)
             .bind(longitude)
+            .bind(!update)
             .execute(pool)
-            .await?;
+            .await?
+            .rows_affected();
+            if stored == 0 {
+                return Ok(true);
+            }
             Some(evaluate(pool, id).await?)
         } else {
             let photo = match event["id"].as_str() {
@@ -444,9 +473,9 @@ async fn evaluate(pool: &PgPool, id: i32) -> Result<String, sqlx::Error> {
     };
     let (Some(lat), Some(lon), true) = (lat, lon, photo) else {
         return Ok(if photo {
-            "Foto recebida. Agora envie sua *localização atual*.".to_owned()
+            "Foto recebida. Agora envie sua *localização em tempo real* (clipe ou + → Localização → Localização em tempo real).".to_owned()
         } else {
-            "Localização recebida. Agora envie a *foto*.".to_owned()
+            "Localização em tempo real recebida. Agora envie a *foto*.".to_owned()
         });
     };
     let metres = match (site_lat, site_lon) {

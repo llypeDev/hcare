@@ -165,7 +165,12 @@ impl Gateway {
         // No personal data here: only what kind of message and address arrived.
         eprintln!(
             "WhatsApp: mensagem {} recebida por {}, remetente {}.",
-            event["type"].as_str().unwrap_or("desconhecida"),
+            match (event["type"].as_str(), event["isLive"] == true || event["update"] == true) {
+                (Some("location" | "live_location"), true) => "de localização em tempo real",
+                (Some("location"), false) => "de localização fixa",
+                (Some(kind), _) => kind,
+                _ => "desconhecida",
+            },
             if lid.is_some() { "LID" } else { "telefone" },
             if phone.is_some() { "identificado" } else { "não identificado" },
         );
@@ -270,6 +275,12 @@ async fn apply(pool: &PgPool, gateway: &Gateway, event: &Value) -> Result<(), sq
             if !presence::incoming(pool, gateway, event).await? {
                 reply(pool, gateway, event).await?;
             }
+        }
+        // Positions of a live location share, repeated while it lasts.
+        Some("location") if matches!(event["type"].as_str(), Some("enable" | "update")) => {
+            let live = json!({"type":"live_location","update":true,"from":event["id"],
+                "lat":event["lat"],"lng":event["lng"]});
+            presence::incoming(pool, gateway, &live).await?;
         }
         _ => (),
     }

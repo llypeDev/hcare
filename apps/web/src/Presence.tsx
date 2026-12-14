@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
+import { Choice } from './Choice'
 import { DateControl } from './DateControl'
 import { today, useReport } from './time'
-import { EmptyState, FormDialog, Icon, Loading, Lozenge, Message, SearchField, matches, type Appearance } from './ui'
+import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, Pagination, SearchField, matches, type Appearance } from './ui'
 
 const states = {
   waiting: ['Aguardando foto e localização', 'information'], confirmed: ['Presença confirmada', 'success'],
@@ -46,7 +47,7 @@ function Ask({ line, close }: { line: Line, close: (message: string) => void }) 
     <form onSubmit={submit}>
       <div className="summary-box"><strong>{line.professional}</strong><span>{line.phone}</span>
         <span>{line.location} · {line.starts_at} até {line.ends_at}</span></div>
-      <p>O profissional recebe uma mensagem pedindo uma foto no local e a localização atual. {line.has_radius
+      <p>O profissional recebe uma mensagem pedindo uma foto no local e a localização em tempo real. {line.has_radius
         ? 'Dentro do raio do local, a entrada é registrada sozinha. Fora dele, o pedido fica para conferência.'
         : 'Este local não tem raio cadastrado, então a resposta sempre fica para conferência.'}</p>
       <label className="recipient-permission"><input type="checkbox" autoFocus required checked={authorized} disabled={saving}
@@ -93,74 +94,101 @@ function Decide({ line, confirm, close }: { line: Line, confirm: boolean, close:
   </FormDialog>
 }
 
-function Evidence({ line, review, act }: { line: Line, review: boolean, act: (action: Action) => void }) {
+function Evidence({ line, act }: { line: Line, act: (action: Action) => void }) {
   const request = line.request!
   const located = request.latitude !== null && request.longitude !== null
+  const inside = request.distance_m !== null && request.radius_m !== null && request.distance_m <= request.radius_m
   return <div className="presence-evidence">
     {request.photo ? <button className="presence-photo" aria-label={'Ampliar a foto de ' + line.professional} onClick={() => act({ type: 'photo', line })}>
       <img src={'/api/presence/' + request.id + '/photo'} alt="" loading="lazy" /></button>
       : <div className="presence-photo empty"><Icon name="soon" size={22} /><small>Sem foto</small></div>}
-    <div className="presence-facts">
-      <span>{request.origin === 'auto' ? 'Pedido automático' : 'Pedido da coordenação'} em {request.requested_at}</span>
-      {located ? <span><a href={'https://www.google.com/maps?q=' + request.latitude + ',' + request.longitude} target="_blank" rel="noreferrer">
-        <Icon name="location" size={16} />Ver localização no mapa</a>
-        {request.distance_m !== null && <> · {metres(request.distance_m)} do local{request.radius_m !== null && <> (raio de {metres(request.radius_m)})</>}</>}</span>
-        : <span>Sem localização</span>}
-      {request.evidence_at && <span>Última evidência em {request.evidence_at}</span>}
-      {request.state === 'review' && request.distance_m === null && <span>O local não tem posição cadastrada para comparar.</span>}
-      {request.state === 'review' && request.distance_m !== null && request.radius_m === null && <span>O local não tem raio de conferência.</span>}
-      {request.note && <span>{request.decided_by}: {request.note}</span>}
-      {request.entered && <span>Entrada registrada no ponto.</span>}
-      {review && <div className="actions">
-        <button className="primary" onClick={() => act({ type: 'decide', line, confirm: true })}>Confirmar presença</button>
-        <button onClick={() => act({ type: 'decide', line, confirm: false })}>Recusar</button>
-      </div>}
-    </div>
+    <ul className="presence-facts">
+      <li><Icon name="chat" size={16} /><span>{request.origin === 'auto' ? 'Pedido automático' : 'Pedido da coordenação'} em {request.requested_at}</span></li>
+      <li><Icon name="location" size={16} />{located ? <span>
+        {request.distance_m !== null && <><strong className={inside ? 'inside' : request.radius_m !== null ? 'outside' : undefined}>{metres(request.distance_m)} do local</strong>
+          {request.radius_m !== null && <> · raio de {metres(request.radius_m)}</>} · </>}
+        <a href={'https://www.google.com/maps?q=' + request.latitude + ',' + request.longitude} target="_blank" rel="noreferrer">Ver no mapa</a></span>
+        : <span className="blank">Sem localização</span>}</li>
+      {request.evidence_at && <li><Icon name="clock" size={16} /><span>Última evidência em {request.evidence_at}</span></li>}
+      {request.state === 'review' && request.distance_m === null && <li><Icon name="info" size={16} /><span>O local não tem posição cadastrada para comparar.</span></li>}
+      {request.state === 'review' && request.distance_m !== null && request.radius_m === null && <li><Icon name="info" size={16} /><span>O local não tem raio de conferência.</span></li>}
+      {request.note && <li><Icon name="edit" size={16} /><span>{request.decided_by}: {request.note}</span></li>}
+      {request.entered && <li className="entered"><Icon name="success" size={16} /><span>Entrada registrada no ponto</span></li>}
+    </ul>
   </div>
 }
+
+const PAGE = 9
 
 export function Presence() {
   const [day, setDay] = useState(today)
   const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('')
+  const [page, setPage] = useState(0)
   const [action, setAction] = useState<Action | null>(null)
   const [notice, setNotice] = useState('')
+  const list = useRef<HTMLDivElement>(null)
   const { rows, error, refresh } = useReport<Line>('/api/presence?day=' + day, 20)
-  const visible = rows?.filter(line => matches(search, line.professional, line.location, line.shift_id))
+  const visible = rows?.filter(line => (!filter || (line.request?.state ?? 'none') === filter)
+    && matches(search, line.professional, line.location, line.shift_id))
   const pending = rows?.filter(line => line.request?.state === 'review').length ?? 0
+  // The list refreshes by itself and may shrink under the current page.
+  const current = Math.min(page, Math.max(0, Math.ceil((visible?.length ?? 0) / PAGE) - 1))
   function close(message: string) { setAction(null); if (message) { setNotice(message); refresh() } }
   return <>
     <div className="card time-tools">
       <div className="card-header">
-        <DateControl label="Data dos plantões" value={day} onChange={v => { setDay(v); setNotice('') }} />
-        <button onClick={() => setDay(today())}>Hoje</button>
+        <DateControl label="Data dos plantões" value={day} onChange={v => { setDay(v); setPage(0); setNotice('') }} />
+        <button onClick={() => { setDay(today()); setPage(0) }}>Hoje</button>
         <button aria-label="Atualizar presenças" className="square" onClick={refresh}><Icon name="refresh" /></button>
-        <SearchField placeholder="Profissional, local ou nº do plantão" value={search} onChange={setSearch} />
+        <Choice aria-label="Filtrar por situação" value={filter} onChange={v => { setFilter(v); setPage(0) }}>
+          <option value="">Todas as situações</option>
+          {Object.entries(states).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+          <option value="none">Sem pedido</option>
+        </Choice>
+        <SearchField placeholder="Profissional, local ou nº do plantão" value={search} onChange={v => { setSearch(v); setPage(0) }} />
         {rows && <Lozenge appearance={pending ? 'warning' : 'success'}>{pending} para conferir</Lozenge>}
       </div>
-      <p>O profissional responde ao pedido com uma foto e a localização atual pelo WhatsApp. Dentro do raio do local a entrada é registrada sozinha. O pedido automático é ativado na página WhatsApp.</p>
+      <p>O profissional responde ao pedido com uma foto e a localização em tempo real pelo WhatsApp. Dentro do raio do local a entrada é registrada sozinha. O pedido automático é ativado na página WhatsApp.</p>
     </div>
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     {error ? <Message appearance="danger" role="alert">Não foi possível consultar as presenças. <button onClick={refresh}>Atualizar</button></Message>
       : !visible ? <Loading>Consultando presenças…</Loading>
-      : !visible.length ? <section className="card"><EmptyState icon="chat" title="Nenhum plantão nesta data" /></section>
-      : visible.map(line => {
-        const request = line.request
-        const [label, appearance] = request ? states[request.state] : ['Sem pedido', 'neutral'] as const
-        const review = request?.state === 'review' || (request?.state === 'waiting' && (request.photo || request.latitude !== null))
-        return <section key={line.shift_id} className="card time-record">
-          <div className="card-header">
-            <h2>#{line.shift_id} · {line.professional}</h2>
-            <Lozenge appearance={appearance}>{label}</Lozenge>
-            <small>{line.location} · {line.starts_at} até {line.ends_at}</small>
-            {line.open && request?.state !== 'confirmed' && <div className="actions">
-              {line.phone ? <button onClick={() => { setNotice(''); setAction({ type: 'ask', line }) }}>
-                <Icon name="chat" />{request ? 'Pedir de novo' : 'Solicitar presença'}</button>
-                : <small>Profissional sem telefone</small>}
-            </div>}
-          </div>
-          {request && <Evidence line={line} review={!!review} act={setAction} />}
-        </section>
-      })}
+      : !rows?.length ? <section className="card"><EmptyState icon="chat" title="Nenhum plantão nesta data" /></section>
+      : !visible.length ? <section className="card"><NoResults clear={() => { setSearch(''); setFilter('') }} /></section>
+      : <>
+        <div className="presence-grid" ref={list}>
+          {visible.slice(current * PAGE, (current + 1) * PAGE).map(line => {
+            const request = line.request
+            const [label, appearance] = request ? states[request.state] : ['Sem pedido', 'neutral'] as const
+            const review = request?.state === 'review' || (request?.state === 'waiting' && (request.photo || request.latitude !== null))
+            const ask = line.open && request?.state !== 'confirmed'
+            return <article key={line.shift_id} className="card presence-card">
+              <header>
+                <Avatar name={line.professional} />
+                <div><h2>{line.professional}</h2><small>Plantão #{line.shift_id} · {line.location}</small></div>
+                <Lozenge appearance={appearance}>{label}</Lozenge>
+              </header>
+              <p className="presence-when"><Icon name="calendar" size={16} />{line.starts_at} até {line.ends_at}</p>
+              {request ? <Evidence line={line} act={setAction} />
+                : <p className="presence-none">Nenhum pedido de presença enviado para este plantão.</p>}
+              {(review || ask) && <footer className="actions">
+                {review && <>
+                  <button className="primary" onClick={() => setAction({ type: 'decide', line, confirm: true })}>Confirmar presença</button>
+                  <button onClick={() => setAction({ type: 'decide', line, confirm: false })}>Recusar</button>
+                </>}
+                {ask && (line.phone ? <button className={review ? 'subtle' : undefined} onClick={() => { setNotice(''); setAction({ type: 'ask', line }) }}>
+                  <Icon name="chat" />{request ? 'Pedir de novo' : 'Solicitar presença'}</button>
+                  : <small>Profissional sem telefone</small>)}
+              </footer>}
+            </article>
+          })}
+        </div>
+        <Pagination page={current} size={PAGE} total={visible.length} onChange={next => {
+          setPage(next)
+          list.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+        }} />
+      </>}
     {action?.type === 'ask' && <Ask line={action.line} close={close} />}
     {action?.type === 'decide' && <Decide line={action.line} confirm={action.confirm} close={close} />}
     {action?.type === 'photo' && <FormDialog title={'Foto enviada por ' + action.line.professional} saving={false} onClose={() => setAction(null)}>
