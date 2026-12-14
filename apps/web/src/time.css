@@ -80,11 +80,40 @@ button.urgent-time { background: #fef3f2; color: var(--red); border-color: #fecd
   .pay-person .avatar { display: none; }
   .pay-line { font-size: 12px; }
 }
-.presence-evidence { display: flex; gap: 16px; padding: 0 24px 20px; flex-wrap: wrap; }
-.presence-photo { width: 112px; height: 112px; flex: none; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); }
-.presence-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.presence-photo.empty { display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted, inherit); }
-.presence-facts { display: grid; gap: 6px; align-content: start; font-size: 14px; min-width: 0; flex: 1 1 240px; overflow-wrap: anywhere; }
-.presence-facts a { display: inline-flex; align-items: center; gap: 4px; }
-.presence-facts .actions { margin-top: 6px; }
+.presence-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; scroll-margin-top: 16px; }
+.presence-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; font-size: 14px; overflow-wrap: anywhere; }
+.presence-card header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.presence-card header > div { flex: 1 1 140px; min-width: 0; display: grid; }
+.presence-card h2 { font: 600 16px/1.4 var(--font-body); letter-spacing: 0; }
+.presence-when { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--soft); color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.presence-when svg, .presence-facts svg { flex: none; color: var(--muted); }
+.presence-none { color: var(--muted); font-size: 13px; }
+.presence-evidence { display: flex; gap: 14px; align-items: flex-start; }
+.presence-photo { width: 96px; height: 96px; flex: none; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); }
+.presence-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: scale .2s; }
+.presence-photo:hover img { scale: 1.06; }
+.presence-photo.empty { display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); border-style: dashed; }
+.presence-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; align-content: start; font-size: 13px; min-width: 0; flex: 1; }
+.presence-facts li { display: flex; gap: 8px; align-items: flex-start; }
+.presence-facts svg { margin-top: 2px; }
+.presence-facts strong { font-weight: 600; color: var(--ink); }
+.presence-facts strong.inside, .presence-facts .entered, .presence-facts .entered svg { color: #067647; }
+.presence-facts strong.outside { color: #b54708; }
+.presence-facts .entered { font-weight: 500; }
+.presence-card footer { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+.presence-card footer button { min-height: 36px; font-size: 13px; }
+.pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 16px; font-size: 14px; }
+.pagination small { margin-right: auto; font-size: 13px; }
+.pagination button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.pagination span { font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .time-tools .date-control { flex: 1 0 150px; }
+  .time-tools .choice { flex: 1 1 100%; }
+}
+@media (max-width: 420px) {
+  .presence-card { padding: 16px; }
+  .presence-photo { width: 76px; height: 76px; }
+  .pagination { justify-content: space-between; }
+  .pagination small { flex-basis: 100%; }
+}
 .presence-full { display: block; max-width: 100%; max-height: 70vh; margin-inline: auto; border-radius: 12px; }

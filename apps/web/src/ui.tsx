@@ -136,3 +136,15 @@ export function FormDialog({ title, saving, onClose, children }: {
     <div className="dialog-popovers" />
   </dialog>
 }
+
+/** Previous and next over a list already in memory. Renders nothing for a single page. */
+export function Pagination({ page, size, total, onChange }: { page: number, size: number, total: number, onChange: (page: number) => void }) {
+  const pages = Math.ceil(total / size)
+  if (pages <= 1) return null
+  return <nav className="pagination" aria-label="Paginação">
+    <small aria-live="polite">{page * size + 1}–{Math.min(total, (page + 1) * size)} de {total}</small>
+    <button disabled={page === 0} onClick={() => onChange(page - 1)}><Icon name="left" size={17} />Anterior</button>
+    <span>Página {page + 1} de {pages}</span>
+    <button disabled={page >= pages - 1} onClick={() => onChange(page + 1)}>Próxima<Icon name="right" size={17} /></button>
+  </nav>
+}
