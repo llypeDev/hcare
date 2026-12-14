@@ -2,9 +2,15 @@
 
 MVP de escala, confirmação pelo WhatsApp, coberturas, registro de jornada, pré-folha em horas, faturamento e estoque. Consulte o [comparativo com o mercado](docs/comparativo-mercado.md) e o [guia de continuidade](CONTINUIDADE.md).
 
+## Painel
+
+[Login](docs/previas/login.png) · [Plantões de hoje](docs/previas/hoje.png) · [Escala semanal](docs/previas/semana.png) · [Painel no celular](docs/previas/celular.png)
+
+No computador, use a barra lateral para alternar entre os módulos. No celular, abra o menu ao lado da marca Homecare. O avatar abre as opções de senha e saída. Cada perfil vê apenas os módulos que pode acessar. As capturas usam dados fictícios.
+
 ## Faturamento
 
-A coordenação acessa **Faturamento** na navegação principal ou em **Mais** nas telas menores. O controle é interno e manual. Os dados de teste nas [prévias do faturamento](docs/previas/faturamento.png) são fictícios.
+A coordenação acessa [Faturamento](docs/previas/faturamento.png) no grupo **Gestão**. O controle da operação é interno e manual.
 
 1. Em **Nova cobrança**, informe o pagador, a descrição, o valor em reais e o vencimento. Use vírgula para os centavos. O vínculo com um local é opcional.
 2. Confira o mês de vencimento, a situação e a busca. O total do mês soma cobranças a vencer, vencidas e recebidas. O vencimento considera a data em São Paulo. O recebimento de um título em outro mês continua vinculado ao mês de vencimento.
@@ -19,7 +25,7 @@ O piloto tem totais e CSV separados. A operação normal continua manual. O sist
 
 ## Estoque
 
-Em **Estoque**, a coordenação acompanha o estoque central. No celular, abra **Mais → Estoque**. [Ver materiais](docs/previas/estoque.png) · [Ver histórico no celular](docs/previas/historico-estoque.png)
+Em **Gestão → Estoque**, a coordenação acompanha o estoque central. [Ver materiais](docs/previas/estoque.png) · [Ver histórico no celular](docs/previas/historico-estoque.png)
 
 1. Em **Novo material**, escolha o nome, a unidade, o saldo inicial e o mínimo. O controle usa quantidades inteiras na unidade cadastrada. Um saldo inicial positivo gera a primeira entrada no histórico.
 2. Em **Movimentar**, escolha entrada ou saída, informe quantidade e motivo e confira o saldo projetado. O local opcional identifica a origem ou o destino da movimentação. Cada material tem um saldo central único.
@@ -35,17 +41,17 @@ Versão inicial para conferência interna. O sistema ainda não foi homologado c
 1. **Coordenação.** Cadastre o profissional, atribua um plantão e acesse **Usuários → Novo usuário**. Escolha **Profissional** e vincule o cadastro correto. Cada profissional pode ter um login ativo. O vínculo é feito no painel.
 2. **Profissional.** Entre com o login individual. Em **Meu ponto**, confira o local e o horário antes de registrar a entrada. Use **Iniciar intervalo**, **Registrar retorno** e **Registrar saída** conforme a jornada. As marcações usam o relógio do servidor. Cada período admite um intervalo opcional. A entrada fica disponível no dia de início, até o término previsto, em plantões atribuídos sem pedido de cobertura. Jornadas abertas continuam visíveis após a virada do dia. Em caso de falha de conexão, atualize a tela para conferir o resultado.
 3. **Coordenação.** Em **Ponto**, escolha a data do plantão. Use **Lançar período** para registrar uma jornada já realizada, com os horários reais, o profissional e uma justificativa. Se Ana trabalhou das 19h à 1h e Bruno da 1h às 7h, registre os dois períodos no mesmo plantão. A escala original permanece disponível. Para corrigir um erro, use **Anular** com justificativa e lance o período correto. O original continua no histórico.
-4. **DP ou coordenação.** Em **Ponto → Pré-folha**, escolha o mês e expanda o nome de cada profissional. Confira jornadas abertas e trechos de turnos encerrados sem marcação. **Exportar CSV** baixa as linhas dos profissionais filtrados, uma por plantão e pessoa, em UTF-8 com separador `;`. O layout é de conferência e ainda precisa ser conciliado com o arquivo da contabilidade.
+4. **DP ou coordenação.** Em **Ponto e pré-folha → Pré-folha**, escolha o mês e expanda o nome de cada profissional. Confira jornadas abertas e trechos de turnos encerrados sem marcação. **Exportar CSV** baixa as linhas dos profissionais filtrados, uma por plantão e pessoa, em UTF-8 com separador `;`. O layout é de conferência e ainda precisa ser conciliado com o arquivo da contabilidade.
 
 O mês segue o fuso de São Paulo. A apuração divide jornadas e intervalos na fronteira entre competências. A previsão inclui plantões futuros. Somente períodos encerrados e válidos entram nas horas trabalhadas, descontado o intervalo registrado. Um intervalo declarado não gera lacuna de cobertura. As horas sem registro indicam necessidade de conferência e não classificam faltas. O painel de ponto atualiza a cada 20 segundos. Na pré-folha, use **Atualizar** após novos lançamentos.
 
-[Meu ponto no celular](docs/previas/meu-ponto.png) · [Jornada dividida](docs/previas/ponto.png) · [Pré-folha](docs/previas/pre-folha.png)
+[Meu ponto](docs/previas/meu-ponto.png) · [Registro de jornada](docs/previas/ponto.png) · [Pré-folha](docs/previas/pre-folha.png)
 
 ## Geolocalização e alertas de ponto
 
 ### Conferência de localização
 
-1. Em **Locais → Editar**, a coordenação pode ativar **Conferir localização na entrada e na saída**. Informe a latitude, a longitude e o raio em metros. Se estiver no local, use **Usar minha posição atual** e confira a precisão antes de salvar. A opção começa desligada. O raio sugerido de 150 m é ajustável.
+1. Em **Locais de atendimento → Editar**, a coordenação pode ativar **Conferir localização na entrada e na saída**. Informe a latitude, a longitude e o raio em metros. Se estiver no local, use **Usar minha posição atual** e confira a precisão antes de salvar. A opção começa desligada. O raio sugerido de 150 m é ajustável.
 2. Em **Meu ponto**, o profissional registra a entrada ou saída normalmente. Após a gravação, tem dois minutos para selecionar **Verificar localização**. O navegador pede permissão para obter uma posição. Em celular, use o painel por HTTPS. A verificação é opcional e pontual, sem rastreamento em segundo plano.
 3. O profissional e a coordenação veem o resultado na marcação. O servidor considera a precisão informada pelo dispositivo. Se a área de precisão cruza a borda do raio, aparece **Precisão insuficiente**. Fora do raio, recusa de permissão ou indisponibilidade não invalidam o horário nem provocam descontos.
 
@@ -53,7 +59,7 @@ O cadastro guarda as coordenadas de referência do **local de atendimento**. A A
 
 ### Alertas de atrasos e faltas
 
-Abra **Ponto → Alertas** ou use o aviso em **Hoje**. A lista considera os plantões que passam pela data selecionada em São Paulo, inclusive os noturnos. As telas consultam o servidor a cada 20 segundos enquanto abertas. A coordenação pode ativar os [avisos pelo WhatsApp](#avisos-de-ponto-pelo-whatsapp).
+Abra **Ponto e pré-folha → Alertas** ou use o aviso em **Plantões de hoje**. A lista considera os plantões que passam pela data selecionada em São Paulo, inclusive os noturnos. As telas consultam o servidor a cada 20 segundos enquanto abertas. A coordenação pode ativar os [avisos pelo WhatsApp](#avisos-de-ponto-pelo-whatsapp).
 
 | Situação | Critério inicial |
 | --- | --- |
@@ -80,7 +86,7 @@ O envio automático começa **desativado**. Esta versão avisa um número indivi
 
    Use como exemplos `42`, `14/12/2026 07:00` e `Entrada pendente`. O modelo de aceite e recusa dos profissionais é separado. Consulte o [exemplo de envio da Meta](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text).
 3. No ambiente privado do servidor, defina `WHATSAPP_ALERT_PHONE` com o número autorizado da coordenação, incluindo `+`, DDI, DDD e número. Defina `WHATSAPP_ALERT_TEMPLATE` com o nome do modelo aprovado. Reinicie a API. Os campos estão em [.env.example](.env.example).
-4. Em **Ponto → Alertas → WhatsApp da coordenação**, confira os últimos quatro dígitos e o modelo, selecione **Ativar avisos** e confirme a autorização do destinatário. Para interromper novos envios, use **Pausar avisos**. A alteração do remetente, do destino, do modelo ou do segredo exige ativação para a nova configuração.
+4. Em **Ponto e pré-folha → Alertas → WhatsApp da coordenação**, confira os últimos quatro dígitos e o modelo, selecione **Ativar avisos** e confirme a autorização do destinatário. Para interromper novos envios, use **Pausar avisos**. A alteração do remetente, do destino, do modelo ou do segredo exige ativação para a nova configuração.
 5. Para o piloto, acompanhe um plantão de teste após a ativação. Consulte **Ver detalhes** para conferir as últimas 20 tentativas. “Enviado” indica aceite da API da Meta. “Entregue” depende do retorno do webhook. O DP vê o estado do aviso na linha do alerta e não gerencia o canal.
 
 **Quando há envio.** A API verifica os eventos mesmo com o navegador fechado, em lotes de até 20, com pausa de 20 segundos entre ciclos. Cada etapa atual pode gerar um aviso. A entrada pendente pode evoluir para possível falta, entrada em atraso ou encerramento sem entrada. Uma conferência comum encerra o aviso pendente. Uma falta confirmada pela coordenação é uma etapa distinta. O servidor verifica o estado novamente antes da chamada externa. Avisos já encaminhados podem chegar após uma mudança.
@@ -93,8 +99,8 @@ O envio automático começa **desativado**. Esta versão avisa um número indivi
 
 ## Coberturas
 
-1. Em **Hoje** ou **Escala semanal**, abra um plantão salvo que ainda não terminou e selecione **Solicitar cobertura**. Confira o resumo e confirme. Para desistir de um pedido manual, reabra o plantão e selecione **Cancelar pedido de cobertura**. As duas ações invalidam confirmações anteriores e não enviam mensagens.
-2. Uma recusa pelo WhatsApp já entra na fila automaticamente. Falhas de envio, silêncio ou respostas a versões anteriores ficam fora. **Hoje** destaca as pendências do dia. **Coberturas** reúne todas as semanas até o término de cada plantão. As consultas do dia e da fila são atualizadas a cada 20 segundos.
+1. Em **Plantões de hoje** ou **Escala semanal**, abra um plantão salvo que ainda não terminou e selecione **Solicitar cobertura**. Confira o resumo e confirme. Para desistir de um pedido manual, reabra o plantão e selecione **Cancelar pedido de cobertura**. As duas ações invalidam confirmações anteriores e não enviam mensagens.
+2. Uma recusa pelo WhatsApp já entra na fila automaticamente. Falhas de envio, silêncio ou respostas a versões anteriores ficam fora. **Plantões de hoje** destaca as pendências do dia. **Coberturas** reúne todas as semanas até o término de cada plantão. As consultas do dia e da fila são atualizadas a cada 20 segundos.
 3. Em **Coberturas → Pendentes**, selecione **Substituir**. A lista exclui quem já tem plantão sobreposto e, quando há função cadastrada, inicia com **Somente a mesma função** marcado. Confirme a qualificação e a disponibilidade com o profissional antes de **Registrar substituição**. A troca vale para toda a ocorrência, preserva os demais plantões da série e deixa a nova confirmação em aberto.
 4. Em **Histórico**, a coordenação e o DP consultam as últimas 100 substituições feitas por essa tela. O DP tem acesso de leitura. A edição comum de um plantão fica fora desse histórico. Editar uma ocorrência recusada invalida a recusa. Um pedido manual permanece enquanto o profissional for o mesmo e o plantão ainda não tiver terminado.
 
@@ -171,7 +177,7 @@ Com a API em execução, `GET /api/shifts/today` devolve uma lista JSON. Um banc
 
 Cadastre os nomes em **Profissionais** e **Locais de atendimento**. Em **Plantões de hoje → Novo plantão**, selecione os cadastros, informe início e término e clique em **Salvar plantão**. Para um turno que atravessa a meia-noite, use a data do dia seguinte no término. O painel confirma o cadastro e atualiza a escala de hoje. Plantões futuros aparecem na lista quando o dia correspondente chegar.
 
-Na tela **Hoje**, selecione um dos totais para filtrar os plantões por situação ou busque por profissional e local. Na **Linha do tempo**, o traço vertical marca a hora de São Paulo. No computador, passe o cursor sobre os horários no cabeçalho da tabela ou use as setas do teclado com a régua em foco para consultar quantos dos plantões exibidos cobrem aquele horário. As situações são calculadas pelos horários da escala e não comprovam presença.
+Na tela **Plantões de hoje**, selecione um dos totais para filtrar os plantões por situação ou busque por profissional e local. Na **Linha do tempo**, o traço vertical marca a hora de São Paulo. No computador, passe o cursor sobre os horários no cabeçalho da tabela ou use as setas do teclado com a régua em foco para consultar quantos dos plantões exibidos cobrem aquele horário. As situações são calculadas pelos horários da escala e não comprovam presença.
 
 Na **Escala semanal**, a coordenação pode usar o **+** de uma célula vazia para preencher o profissional e o dia. Depois de informar o início, os atalhos de **6h**, **12h** ou **24h** calculam o término, inclusive no dia seguinte. Confira os horários antes de salvar.
 

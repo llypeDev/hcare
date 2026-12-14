@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { exportCSV } from './csv'
 import { LocationField, OperationForm } from './OperationForm'
 import { today, useReport } from './time'
-import { EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches } from './ui'
+import { EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, CreateButton, ExportButton } from './ui'
 
 const units = { un: 'Unidade', cx: 'Caixa', pct: 'Pacote', par: 'Par', rolo: 'Rolo', frasco: 'Frasco', kit: 'Kit' }
 type Item = {
@@ -104,7 +104,7 @@ export function StockPage() {
   const low = rows?.filter(i => i.balance <= i.minimum).length
   return <>
     <div className="heading"><div><h1>Estoque</h1><p>Materiais, movimentações e reposição do estoque central.</p></div>
-      <button className="primary" onClick={() => open({ type: 'new' })}><Icon name="plus" />Novo material</button>
+      <CreateButton onPress={() => open({ type: 'new' })}>Novo material</CreateButton>
     </div>
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     <section className="card">
@@ -114,7 +114,7 @@ export function StockPage() {
           <option value="low">Precisam de reposição</option><option value="empty">Sem estoque</option>
         </select>
         <button className="square" onClick={refresh} aria-label="Atualizar estoque"><Icon name="refresh" /></button>
-        <button disabled={!visible?.length} onClick={() => download(visible ?? [])}>Exportar CSV</button>
+        <ExportButton disabled={!visible?.length} onPress={() => download(visible ?? [])} />
         <SearchField placeholder="Nome, unidade ou nº do material" value={search} onChange={setSearch} />
       </div>
       {error ? <EmptyState icon="danger" title="Não foi possível consultar o estoque" role="alert"><button onClick={refresh}>Tentar novamente</button></EmptyState>

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { roleLabels, useSession, type Role } from './auth'
 import { loadCatalog, type Entry } from './catalog'
-import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches } from './ui'
+import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, CreateButton } from './ui'
 
 type Account = { id: number, login: string, name: string, role: Role, active: boolean, locked: boolean, professional_id: number | null }
 
@@ -89,7 +89,7 @@ export function UsersPage() {
         <h1>Usuários</h1>
         <p>Gerencie os perfis e o acesso da equipe ao Homecare.</p>
       </div>
-      <button className="primary" onClick={() => showForm(null)}><Icon name="plus" />Novo usuário</button>
+      <CreateButton onPress={() => showForm(null)}>Novo usuário</CreateButton>
     </section>
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     {open && <FormDialog title={editing ? 'Editar usuário' : 'Novo usuário'} saving={saving} onClose={() => setOpen(false)}>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { exportCSV } from './csv'
 import { duration, today, useReport, type Line } from './time'
-import { Avatar, EmptyState, Icon, Loading, Lozenge, matches, Message, NoResults, SearchField } from './ui'
+import { Avatar, EmptyState, Icon, Loading, Lozenge, matches, Message, NoResults, SearchField, ExportButton } from './ui'
 
 function totals(lines: Line[]) {
   return lines.reduce((sum, line) => ({
@@ -67,7 +67,7 @@ export function Payroll() {
       <div className="card-header">
         <input type="month" aria-label="Competência" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value) }} />
         <button className="square" onClick={refresh} aria-label="Atualizar"><Icon name="refresh" /></button>
-        <button className="primary" disabled={!visible.length} onClick={() => download(month, visible)}>Exportar CSV</button>
+        <ExportButton disabled={!visible.length} onPress={() => download(month, visible)} />
         <SearchField placeholder="Nome ou nº do profissional" value={search} onChange={setSearch} />
       </div>
       <p>Somente períodos encerrados entram nas horas trabalhadas. O CSV inclui os profissionais filtrados, sem valores de pagamento.</p>

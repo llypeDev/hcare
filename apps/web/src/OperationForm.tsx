@@ -1,3 +1,4 @@
+import { Button } from '@/components/base/buttons/button'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { FormDialog, Message } from './ui'
 import { useReport } from './time'
@@ -47,8 +48,8 @@ export function OperationForm({ title, button, url, prepare, close, saved, child
       <fieldset disabled={saving || blocked}>{children}</fieldset>
       {error && <Message appearance="danger" role="alert">{error}</Message>}
       <div className="actions dialog-footer">
-        <button type="button" className="subtle" disabled={saving} onClick={close}>{blocked ? 'Fechar e atualizar' : 'Voltar'}</button>
-        {!blocked && <button className={danger ? 'danger' : 'primary'} disabled={saving}>{saving ? 'Salvando…' : button}</button>}
+        <Button size="md" color="secondary" isDisabled={saving} onPress={close}>{blocked ? 'Fechar e atualizar' : 'Voltar'}</Button>
+        {!blocked && <Button type="submit" size="md" color={danger ? 'primary-destructive' : 'primary'} isLoading={saving}>{button}</Button>}
       </div>
     </form>
   </FormDialog>

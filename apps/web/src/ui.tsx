@@ -1,21 +1,27 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import {
-  Archive, ArrowRight, Calendar, CalendarCheck, ChatBubble, CheckCircle, Clock, Copy, EditPencil, Group, Hourglass, Eye, EyeClosed, Key, List, Lock, LogOut, Menu, NavArrowDown, Search, ShieldCheck, User, UserCircle, Xmark, InfoCircle, MapPin, Wallet, Package,
-  NavArrowLeft, NavArrowRight, Plus, Refresh, Repeat, Trash, ViewColumns3, WarningCircle, WarningTriangle,
-} from 'iconoir-react'
+  AlertCircle, AlertTriangle, ArrowRight, Calendar, CalendarCheck01, CalendarDate, CheckCircle,
+  ChevronDown, ChevronLeft, ChevronRight, Clock, Copy01, Cube01, DotsVertical, Download01, Edit03, Home03,
+  Hourglass01, InfoCircle, Key01, List, Lock01, LogOut01, MarkerPin01, Menu01, MessageChatCircle,
+  Package, Plus, RefreshCw01, Repeat01, SearchLg, ShieldTick, Trash01, User01, UserCircle, Users01,
+  Wallet01, X, LayoutLeft,
+} from '@untitledui/icons'
+import { Button } from '@/components/base/buttons/button'
+import { BadgeWithDot } from '@/components/base/badges/badges'
+import { Input } from '@/components/base/input/input'
 
 const icons = {
-  user: User, users: UserCircle, eye: Eye, hide: EyeClosed, lock: Lock, logout: LogOut, key: Key,
-  arrow: ArrowRight, down: NavArrowDown, close: Xmark, search: Search, menu: Menu, shield: ShieldCheck, list: List,
-  calendar: Calendar, today: CalendarCheck, week: ViewColumns3, people: Group, location: MapPin, plus: Plus, refresh: Refresh,
-  left: NavArrowLeft, right: NavArrowRight, success: CheckCircle, warning: WarningTriangle, danger: WarningCircle,
-  info: InfoCircle, edit: EditPencil, copy: Copy, repeat: Repeat, trash: Trash, chat: ChatBubble, clock: Clock,
-  soon: Hourglass, inbox: Archive, billing: Wallet, stock: Package,
+  user: User01, users: UserCircle, lock: Lock01, logout: LogOut01, key: Key01,
+  arrow: ArrowRight, down: ChevronDown, close: X, search: SearchLg, menu: Menu01, shield: ShieldTick, list: List,
+  calendar: Calendar, today: CalendarCheck01, week: CalendarDate, people: Users01, location: MarkerPin01,
+  plus: Plus, refresh: RefreshCw01, left: ChevronLeft, right: ChevronRight, success: CheckCircle,
+  warning: AlertTriangle, danger: AlertCircle, info: InfoCircle, edit: Edit03, copy: Copy01, repeat: Repeat01,
+  trash: Trash01, chat: MessageChatCircle, clock: Clock, soon: Hourglass01, inbox: Package, billing: Wallet01,
+  stock: Cube01, home: Home03, dots: DotsVertical, layout: LayoutLeft,
 }
 
 export type IconName = keyof typeof icons
 
-/** Icons come from Iconoir (iconoir.com); add a name to the map above to use another one. */
 export function Icon({ name, size = 19 }: { name: IconName, size?: number }) {
   const Glyph = icons[name]
   return <Glyph className="icon" width={size} height={size} strokeWidth={1.7} aria-hidden="true" />
@@ -23,8 +29,14 @@ export function Icon({ name, size = 19 }: { name: IconName, size?: number }) {
 
 export type Appearance = 'neutral' | 'success' | 'information' | 'warning' | 'danger' | 'discovery'
 
+const badgeColors = {
+  neutral: 'gray', success: 'success', information: 'blue', warning: 'warning', danger: 'error', discovery: 'brand',
+} as const
+
 export function Lozenge({ appearance = 'neutral', title, children }: { appearance?: Appearance, title?: string, children: ReactNode }) {
-  return <span className={'lozenge lozenge-' + appearance} title={title}>{children}</span>
+  return <span className="lozenge" title={title}>
+    <BadgeWithDot className="max-w-full whitespace-normal" color={badgeColors[appearance]} size="sm">{children}</BadgeWithDot>
+  </span>
 }
 
 const avatarTones = ['blue', 'teal', 'purple', 'orange', 'magenta', 'green']
@@ -52,7 +64,7 @@ export function Message({ appearance, role, title, children }: {
 
 export function EmptyState({ icon, title, children, role }: { icon: IconName, title: string, children?: ReactNode, role?: 'status' | 'alert' }) {
   return <div className="empty-state" role={role}>
-    <span className="empty-icon"><Icon name={icon} size={32} /></span>
+    <span className="empty-icon"><Icon name={icon} size={24} /></span>
     <strong>{title}</strong>
     {children}
   </div>
@@ -63,7 +75,7 @@ export function Loading({ children }: { children: ReactNode }) {
 }
 
 export function Brand() {
-  return <div className="brand"><img width="42" height="42" src="/homecare.svg" alt="" />Homecare</div>
+  return <div className="brand"><img width="36" height="36" src="/homecare.svg" alt="" />Homecare</div>
 }
 
 export function matches(query: string, ...values: (string | number | undefined)[]) {
@@ -72,13 +84,27 @@ export function matches(query: string, ...values: (string | number | undefined)[
   return normalize(query).trim().split(/\s+/).every(word => source.includes(word))
 }
 
+export function CreateButton({ children, onPress, disabled }: {
+  children: ReactNode, onPress: () => void, disabled?: boolean
+}) {
+  return <Button size="md" iconLeading={Plus} isDisabled={disabled} onPress={onPress}>{children}</Button>
+}
+
+export function ExportButton({ onPress, disabled }: { onPress: () => void, disabled: boolean }) {
+  return <Button size="md" className="export-csv" color="secondary" iconLeading={Download01}
+    isDisabled={disabled} onPress={onPress}>Exportar CSV</Button>
+}
+
 export function SearchField({ placeholder, value, onChange }: {
   placeholder: string, value: string, onChange: (value: string) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
-  return <div className="input-icon search">
-    <Icon name="search" />
-    <input ref={input} type="search" aria-label={placeholder} placeholder={placeholder} value={value} onChange={e => onChange(e.target.value)} />
+  return <div className="search">
+    <Input size="md" type="search" ref={input} icon={SearchLg} aria-label={placeholder} placeholder={placeholder}
+      inputClassName={value ? "pr-10" : undefined} value={value} onChange={onChange}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && value) { event.preventDefault(); onChange('') }
+      }} />
     {value && <button type="button" className="subtle" aria-label="Limpar busca" onClick={() => { onChange(''); input.current?.focus() }}><Icon name="close" /></button>}
   </div>
 }

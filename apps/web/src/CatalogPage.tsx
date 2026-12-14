@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { loadCatalog, type CatalogKind, type Entry } from './catalog'
 import { useCanEdit } from './auth'
 import { LocationSettings } from './Geolocation'
-import { Avatar, EmptyState, FormDialog, Icon, Loading, Message, NoResults, SearchField, matches } from './ui'
+import { Avatar, EmptyState, FormDialog, Icon, Loading, Message, NoResults, SearchField, matches, CreateButton } from './ui'
 
 export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const isProfessional = kind === 'professionals'
@@ -76,7 +76,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
         <h1>{isProfessional ? 'Profissionais' : 'Locais de atendimento'}</h1>
         <p>{isProfessional ? 'Equipe e contatos para confirmação de plantões.' : 'Nomes e endereços dos locais da escala.'}</p>
       </div>
-      {canEdit && <button className="primary" onClick={() => showForm(null)}><Icon name="plus" />Novo {noun}</button>}
+      {canEdit && <CreateButton onPress={() => showForm(null)}>Novo {noun}</CreateButton>}
     </section>
     {notice && <Message appearance="success" role="status">{notice}</Message>}
     {canEdit && open && <FormDialog title={(editing ? 'Editar ' : 'Novo ') + noun} saving={saving} onClose={() => setOpen(false)}>

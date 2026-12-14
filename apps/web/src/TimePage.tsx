@@ -6,7 +6,6 @@ import { CheckLocation } from './Geolocation'
 import { AttendanceAlerts } from './AttendanceAlerts'
 import { duration, record, today, useReport, type WorkShift, type Period } from './time'
 import { EmptyState, FormDialog, Icon, Loading, Lozenge, matches, Message, NoResults, SearchField } from './ui'
-import './time.css'
 
 type Edit = { shift: WorkShift, period?: Period }
 const punchLabels = { enter: 'Registrar entrada', pause: 'Iniciar intervalo', resume: 'Registrar retorno', exit: 'Registrar saída' }

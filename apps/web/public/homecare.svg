@@ -1,5 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <rect x="1" y="1" width="46" height="46" rx="15" fill="#007666"/>
-  <path d="M10 22 21.4 11.8Q24 9.5 26.6 11.8L38 22" stroke="#A1E8C1" stroke-width="4.5" stroke-linecap="round"/>
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="0.8" y2="1">
+    <stop stop-color="#A48AFB"/><stop offset="1" stop-color="#6941C6"/>
+  </linearGradient></defs>
+  <rect x="1" y="1" width="46" height="46" rx="12" fill="url(#brand)"/>
+  <rect x="2" y="2" width="44" height="44" rx="11" stroke="white" stroke-opacity=".22"/>
+  <path d="M10 22 21.4 11.8Q24 9.5 26.6 11.8L38 22" stroke="#ECE5FF" stroke-width="4" stroke-linecap="round"/>
   <path d="M24 36.7C23 36 13 29.9 13 24.5c0-5.9 7.5-7.9 11-2.7 3.5-5.2 11-3.2 11 2.7 0 5.4-10 11.5-11 12.2Z" fill="white"/>
 </svg>

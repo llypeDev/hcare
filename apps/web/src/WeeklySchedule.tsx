@@ -3,7 +3,7 @@ import { loadCatalog, type Entry } from './catalog'
 import { useCanEdit } from './auth'
 import { ShiftForm, type EditableShift, type NewShift } from './ShiftForm'
 import { confirmationBadges, confirmationLabels } from './WhatsAppConfirmation'
-import { Avatar, EmptyState, Icon, Loading, Lozenge, Message } from './ui'
+import { Avatar, EmptyState, Icon, Loading, Lozenge, Message, CreateButton } from './ui'
 
 export type Booking = {
   manual_coverage: boolean
@@ -189,7 +189,7 @@ export function WeeklySchedule() {
         <p aria-live="polite">{range}</p>
       </div>
       <div className="actions">
-        {canEdit && <button className="primary" onClick={() => { setNotice(''); setCreating({ day: selected, professional: Number(professional) || undefined }) }}><Icon name="plus" />Novo plantão</button>}
+        {canEdit && <CreateButton onPress={() => { setNotice(''); setCreating({ day: selected, professional: Number(professional) || undefined }) }}>Novo plantão</CreateButton>}
       </div>
     </section>
     <div className="card toolbar">

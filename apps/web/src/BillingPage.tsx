@@ -3,7 +3,7 @@ import { exportCSV } from './csv'
 import { BillingIntegration, invoiceLabels, bankLabels } from './BillingIntegration'
 import { LocationField, OperationForm } from './OperationForm'
 import { today, useReport } from './time'
-import { EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches } from './ui'
+import { EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, CreateButton, ExportButton } from './ui'
 
 const labels = { open: 'A vencer', overdue: 'Vencida', paid: 'Recebida', cancelled: 'Cancelada' }
 const tone = { open: 'information', overdue: 'danger', paid: 'success', cancelled: 'neutral' } as const
@@ -96,7 +96,7 @@ export function BillingPage() {
 
   return <>
     <div className="heading"><div><h1>Faturamento</h1><p>Contas a receber por mês de vencimento.</p></div>
-      <div className="actions billing-actions"><button className="primary" onClick={() => open({ type: 'new' })}><Icon name="plus" />Nova cobrança</button>
+      <div className="actions billing-actions"><CreateButton onPress={() => open({ type: 'new' })}>Nova cobrança</CreateButton>
         <button aria-pressed={sandbox} onClick={() => { setSandbox(!sandbox); setNotice(''); clear() }}>
           {sandbox ? 'Voltar à operação' : 'Área de testes'}</button>
       </div>
@@ -115,7 +115,7 @@ export function BillingPage() {
           <option value="review">Conferir baixa</option>
           {Object.entries(labels).map(([key, value]) => <option value={key} key={key}>{value}</option>)}
         </select>
-        <button disabled={!visible?.length} onClick={() => download(month, visible ?? [])}>Exportar CSV</button>
+        <ExportButton disabled={!visible?.length} onPress={() => download(month, visible ?? [])} />
         <SearchField placeholder="Pagador, descrição, local ou nº" value={search} onChange={setSearch} />
       </div>
       {error ? <EmptyState icon="danger" title="Não foi possível consultar as cobranças" role="alert"><button onClick={refresh}>Tentar novamente</button></EmptyState>

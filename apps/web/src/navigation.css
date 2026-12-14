@@ -1,0 +1,105 @@
+.sidebar {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 24px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.sidebar-header, .brand { display: flex; align-items: center; gap: 10px; }
+.brand { font-size: 23px; font-weight: 700; letter-spacing: -.04em; }
+.brand img { filter: drop-shadow(0 2px 2px #10182814); }
+.sidebar nav, .breadcrumb { display: none; }
+.drawer[open] {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(310px, 90vw);
+  border-radius: 0 16px 16px 0;
+}
+.drawer .sidebar-header { justify-content: space-between; padding: 18px 16px 8px 22px; }
+.app nav { flex: 1; overflow: auto; padding: 18px 16px; }
+.app nav section { display: grid; gap: 3px; }
+.app nav section + section { margin-top: 24px; }
+.app nav h2 { color: var(--muted); font-size: 12px; padding: 0 12px 5px; letter-spacing: normal; }
+.nav-item {
+  width: 100%;
+  justify-content: start;
+  padding: 9px 12px;
+  border: 0;
+  box-shadow: none;
+  text-align: left;
+  gap: 12px;
+}
+.nav-item svg { color: var(--color-neutral-500); }
+.nav-item[aria-current], .nav-item[aria-current]:hover { color: var(--brand-strong); background: var(--tint); }
+.nav-item[aria-current] svg { color: var(--brand); }
+.profile { position: relative; }
+.profile .profile-button { width: 100%; padding: 8px; gap: 10px; color: var(--text); text-align: left; }
+.profile-button .avatar { width: 40px; height: 40px; position: relative; }
+.profile-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile small { display: block; margin-top: 2px; font-size: 13px; }
+.profile .profile-options {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  width: max(100%, 220px);
+  padding: 5px;
+  box-shadow: var(--shadow-lg);
+}
+.profile-options p { padding: 10px; border-bottom: 1px solid var(--line); margin-bottom: 5px; font-weight: 600; overflow-wrap: anywhere; }
+.profile-options button { width: 100%; justify-content: start; font-weight: 500; }
+.profile-options button:not(.danger-text) { color: var(--text); }
+.toast { position: fixed; bottom: 24px; left: 50%; translate: -50% 0; box-shadow: var(--shadow-lg); border-radius: 12px; }
+.workspace {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1640px;
+  margin-inline: auto;
+  gap: 24px;
+  padding: 28px clamp(24px, 2.6vw, 44px) 56px;
+  animation: arrive .18s ease-out;
+}
+.breadcrumb { align-items: center; gap: 12px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.breadcrumb svg { color: var(--color-neutral-400); }
+.breadcrumb svg:first-child { color: var(--muted); }
+.breadcrumb strong { color: var(--text); }
+.worker .workspace { max-width: 1040px; }
+@media (min-width: 1001px) {
+  .app:not(.worker) { display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+  .app:not(.worker) .sidebar {
+    flex-direction: column; height: 100dvh; padding: 0;
+    border-right: 1px solid var(--line); border-bottom: 0;
+  }
+  .app:not(.worker) .sidebar-header { padding: 28px 24px 12px; }
+  .sidebar .open-menu { display: none; }
+  .sidebar nav { display: block; }
+  .breadcrumb { display: flex; }
+  .app:not(.worker) .profile { margin: 0 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .app:not(.worker) .profile-options { top: auto; bottom: calc(100% + 4px); }
+}
+@media (min-width: 1001px) and (max-width: 1180px) {
+  .app:not(.worker) { grid-template-columns: 238px minmax(0, 1fr); }
+  .app nav { padding-inline: 10px; }
+  .nav-item { gap: 8px; font-size: 13px; }
+}
+@media (max-width: 1000px) {
+  html { scroll-padding-top: 80px; }
+  .workspace { gap: 20px; padding-block: 24px 40px; }
+  .sidebar { padding-inline: 16px; }
+  .sidebar-header { gap: 8px; }
+  .brand { font-size: 20px; gap: 8px; }
+  .brand img { width: 32px; height: 32px; }
+  .profile .profile-button { padding: 3px; }
+}
+@media (max-width: 650px) {
+  .profile-name, .profile-button > svg { display: none; }
+  .workspace { padding: 20px 16px 36px; gap: 16px; }
+}

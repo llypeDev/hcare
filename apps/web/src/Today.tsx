@@ -1,9 +1,11 @@
+import { RefreshCw01 } from '@untitledui/icons'
+import { Button } from '@/components/base/buttons/button'
 import { useEffect, useState } from 'react'
 import { useCanEdit } from './auth'
 import { AlertBanner } from './AttendanceAlerts'
 import { ShiftForm, type EditableShift } from './ShiftForm'
 import { currentMonday, editableShift, type Booking } from './WeeklySchedule'
-import { Avatar, EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, type Appearance, type IconName } from './ui'
+import { Avatar, CreateButton, EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, type Appearance, type IconName } from './ui'
 
 type Shift = {
   id: number
@@ -17,7 +19,7 @@ type Shift = {
 type Situation = 'active' | 'upcoming' | 'done'
 type Filter = 'all' | Situation
 const situations: Record<Situation, [string, Appearance]> = {
-  active: ['Em andamento', 'success'], upcoming: ['A iniciar', 'warning'], done: ['Encerrado', 'discovery'],
+  active: ['Em andamento', 'success'], upcoming: ['A iniciar', 'warning'], done: ['Encerrado', 'information'],
 }
 const filters: [Filter, string, IconName][] = [
   ['all', 'Total de plantões', 'today'], ['active', 'Em andamento', 'clock'],
@@ -137,10 +139,9 @@ export function Today({ openCoverage, openAlerts }: { openCoverage: () => void, 
         <p className="date"><span>{dateFormat.format(date)}</span><span className="clock" title="Horário de São Paulo"><Icon name="clock" size={16} />{time}</span></p>
       </div>
       <div className="actions">
-        <button disabled={status === 'loading' || opening !== null} title="Atualizar" aria-label="Atualizar" onClick={refresh}>
-          <Icon name="refresh" /><span className="long-label">Atualizar</span>
-        </button>
-        {canEdit && <button className="primary" disabled={opening !== null} onClick={create}><Icon name="plus" />Novo plantão</button>}
+        <Button size="md" color="secondary" iconLeading={RefreshCw01} aria-label="Atualizar"
+          isDisabled={status === 'loading' || opening !== null} onPress={refresh}><span className="long-label">Atualizar</span></Button>
+        {canEdit && <CreateButton disabled={opening !== null} onPress={create}>Novo plantão</CreateButton>}
       </div>
     </section>
     {notice && <Message appearance="success" role="status">{notice}</Message>}
@@ -151,25 +152,27 @@ export function Today({ openCoverage, openAlerts }: { openCoverage: () => void, 
     <div className="tiles" role="group" aria-label="Filtrar por situação">
       {filters.map(([key, label, icon]) =>
         <button key={key} className={'tile tile-' + key} aria-pressed={filter === key} onClick={() => setFilter(filter === key ? 'all' : key)}>
-          <span className="tile-icon"><Icon name={icon} size={23} /></span>
+          <span className="tile-icon"><Icon name={icon} size={20} /></span>
           <span className="tile-value"><span>{label}</span>
             <strong>{ready ? key === 'all' ? rows.length : rows.filter(r => r.situation === key).length : '–'}</strong>
           </span>
         </button>)}
     </div>
-    <AlertBanner key={revision} open={openAlerts} />
-    {ready && pending > 0 && <button className="coverage-alert" onClick={openCoverage}>
-      <Icon name="warning" />
-      <span>{pending === 1 ? '1 plantão de hoje precisa de cobertura' : pending + ' plantões de hoje precisam de cobertura'}</span>
-      <strong>Ver coberturas <Icon name="arrow" size={17} /></strong>
-    </button>}
+    <div className="daily-notices">
+      <AlertBanner key={revision} open={openAlerts} />
+      {ready && pending > 0 && <button className="coverage-alert" onClick={openCoverage}>
+        <Icon name="warning" />
+        <span>{pending === 1 ? '1 plantão de hoje precisa de cobertura' : pending + ' plantões de hoje precisam de cobertura'}</span>
+        <strong>Ver coberturas <Icon name="arrow" size={17} /></strong>
+      </button>}
+    </div>
     <section className="card" aria-label="Escala do dia">
       <div className="card-header">
         <h2>Escala do dia</h2>{ready && <span className="badge" aria-live="polite">{visible.length}</span>}
         <SearchField placeholder="Buscar profissional ou local" value={search} onChange={setSearch} />
         <div className="switcher" role="group" aria-label="Visualização">
           <button aria-label="Lista" title="Lista" aria-pressed={!timeline} onClick={() => { setProbe(null); setTimeline(false) }}><Icon name="list" size={21} /></button>
-          <button aria-label="Linha do tempo" title="Linha do tempo" aria-pressed={timeline} onClick={() => setTimeline(true)}><Icon name="week" /></button>
+          <button aria-label="Linha do tempo" title="Linha do tempo" aria-pressed={timeline} onClick={() => setTimeline(true)}><Icon name="layout" /></button>
         </div>
       </div>
       {status === 'loading' ? <Loading>Consultando a escala…</Loading>

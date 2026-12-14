@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Avatar, Brand, FormDialog, Icon, Loading, Message } from './ui'
-import './auth.css'
+import { Lock01, User01 } from '@untitledui/icons'
+import { Button } from '@/components/base/buttons/button'
+import { Input } from '@/components/base/input/input'
 
 export type Role = 'coordenacao' | 'dp' | 'profissional'
 type User = { id: number, name: string, role: Role }
@@ -27,7 +29,6 @@ window.fetch = async (input, init) => {
 }
 
 function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, onLogin: (user: User) => void }) {
-  const [visible, setVisible] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,38 +50,33 @@ function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, 
   return <main className="login">
     <div className="login-content">
       <Brand />
-      <form onSubmit={submit}>
+      <form onSubmit={submit} autoCapitalize="none">
         <div>
-          <h1>Boas-vindas<span>!</span></h1>
-          <p>Entre na sua conta para acessar a escala de plantões.</p>
+          <h1>Acesse sua conta</h1>
+          <p>Informe seu usuário e senha do Homecare.</p>
         </div>
         {retry && !error && <Message appearance="warning" role="alert">
           Não foi possível verificar sua sessão.
           <button type="button" disabled={sending} onClick={retry}><Icon name="refresh" />Tentar novamente</button>
         </Message>}
         {ended && !error && <Message appearance="information" role="status">Sua sessão terminou. Entre novamente.</Message>}
-        <label>Usuário
-          <span className="input-icon"><Icon name="user" size={21} />
-            <input name="login" placeholder="Digite seu usuário" autoComplete="username" autoCapitalize="none" autoFocus required disabled={sending} />
-          </span>
-        </label>
-        <div className="login-password">
-          <label htmlFor="password">Senha</label>
-          <div className="input-icon"><Icon name="lock" size={21} />
-            <input id="password" name="password" placeholder="Digite sua senha" type={visible ? 'text' : 'password'} autoComplete="current-password" required disabled={sending} />
-            <button type="button" className="subtle" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(v => !v)}>
-              <Icon name={visible ? 'hide' : 'eye'} size={21} />
-            </button>
-          </div>
-        </div>
+        <Input size="lg" label="Usuário" name="login" icon={User01} placeholder="Digite seu usuário"
+          autoComplete="username" autoFocus isRequired hideRequiredIndicator isDisabled={sending} />
+        <Input size="lg" label="Senha" name="password" icon={Lock01} placeholder="Digite sua senha" type="password"
+          autoComplete="current-password" isRequired hideRequiredIndicator isDisabled={sending} />
         {error && <Message appearance="danger" role="alert">{error}</Message>}
-        <button className="primary" disabled={sending}>{sending ? 'Entrando…' : <>Entrar <Icon name="arrow" size={21} /></>}</button>
+        <Button type="submit" size="lg" isLoading={sending}>Entrar</Button>
       </form>
       <p className="login-note"><Icon name="shield" />Acesso restrito à equipe Homecare</p>
     </div>
     <div className="login-art" aria-hidden="true">
-      <img src="/cuidado.webp" alt="" />
-      <div>Cuidar é estar <em>presente.</em></div>
+      <picture>
+        <source media="(min-width: 841px) and (aspect-ratio > 1/1)" srcSet="/homecare-team.webp" />
+        <img src="/homecare.svg" alt="" />
+      </picture>
+      <div><span className="art-kicker">Cuidado domiciliar</span>
+        <p>Cuidar é estar presente.</p>
+      </div>
     </div>
   </main>
 }
@@ -145,20 +141,23 @@ function PasswordDialog({ onClose }: { onClose: (changed: boolean) => void }) {
   }
   return <FormDialog title="Alterar senha" saving={saving} onClose={() => onClose(false)}>
     <form onSubmit={submit}>
-      <label>Senha atual<input name="current" type="password" autoComplete="current-password" autoFocus required disabled={saving} /></label>
-      <label>Nova senha<input name="new" type="password" autoComplete="new-password" required minLength={10} disabled={saving} />
-        <small>Pelo menos 10 caracteres. As suas outras sessões serão encerradas.</small></label>
-      <label>Confirmar nova senha<input name="repeat" type="password" autoComplete="new-password" required disabled={saving} /></label>
+      <Input label="Senha atual" name="current" type="password" autoComplete="current-password"
+        autoFocus isRequired hideRequiredIndicator isDisabled={saving} />
+      <Input label="Nova senha" name="new" type="password" autoComplete="new-password" minLength={10}
+        isRequired hideRequiredIndicator isDisabled={saving}
+        hint="Pelo menos 10 caracteres. As suas outras sessões serão encerradas." />
+      <Input label="Confirmar nova senha" name="repeat" type="password" autoComplete="new-password"
+        isRequired hideRequiredIndicator isDisabled={saving} />
       {error && <Message appearance="danger" role="alert">{error}</Message>}
       <div className="actions dialog-footer">
         <button type="button" className="subtle" disabled={saving} onClick={() => onClose(false)}>Cancelar</button>
-        <button className="primary" disabled={saving}>{saving ? 'Salvando…' : 'Alterar senha'}</button>
+        <Button type="submit" size="md" isLoading={saving}>Alterar senha</Button>
       </div>
     </form>
   </FormDialog>
 }
 
-/** Signed-in user, profile, password change and the exit button, for the top bar. */
+/** Signed-in user, profile, password change and the exit button, for the account menu. */
 export function UserMenu() {
   const session = useContext(Session)
   const [failed, setFailed] = useState(false)
@@ -193,7 +192,7 @@ export function UserMenu() {
       <button ref={trigger} className="profile-button subtle" aria-label={'Minha conta, ' + user.name} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Avatar name={user.name} />
         <span className="profile-name">{user.name}<small>{roleLabels[user.role]}</small></span>
-        <Icon name="down" size={16} />
+        <Icon name="dots" size={20} />
       </button>
       {open && <div className="profile-options card">
         <p>{user.name}<small>{user.role === 'dp' ? 'DP · Somente consulta' : roleLabels[user.role]}</small></p>
