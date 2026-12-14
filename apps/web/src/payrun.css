@@ -1,0 +1,81 @@
+.run-heading .actions { flex-wrap: wrap; }
+.run-metrics { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; }
+.run-metrics > div { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; padding: 22px; border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+.run-metrics > div:first-child { border: none; background: var(--tint); color: var(--brand-strong); }
+.run-metrics strong { font-size: clamp(17px,2cqw,24px); letter-spacing: -.04em; font-weight: 600; }
+.run-metrics span { font-weight: 500; font-size: 13px; }
+.run-metrics progress { display: block; appearance: none; border: 0; height: 6px; border-radius: 8px; width: 100%; margin-top: 4px; overflow: hidden; background: var(--color-brand-100); accent-color: var(--brand); }
+.run-metrics progress::-webkit-progress-bar { background: var(--color-brand-100); }
+.run-metrics progress::-webkit-progress-value { background: var(--brand); border-radius: 8px; }
+.run-tabs { display: flex; gap: 12px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.run-tabs button { padding: 8px 10px 13px; font-weight: 600; background: none; color: var(--muted); border: none; border-bottom: 2px solid transparent; box-shadow: none; border-radius: 0; }
+.run-tabs button[aria-pressed=true] { color: var(--brand-strong); border-color: currentColor; }
+.run-card .card-header .search { margin: 0 auto 0 0; width: clamp(190px, 28cqw, 315px); }
+.run-card .choice { min-width: 183px; }
+.run-grid { display: grid; grid-template-columns: minmax(165px,1.55fr) .7fr 1fr 1fr .95fr 121px; align-items: center; gap: 14px; padding: 16px 24px 3px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.run-grid strong, .run-identity strong { font-weight: 600; }
+.run-grid button { font-size: 13px; padding-inline: 6px; justify-self: end; }
+.run-labels { font-weight: 500; font-size: 12px; color: var(--muted); background: var(--soft); border-top: 1px solid var(--line); padding-block: 10px; }
+.run-entry { border-top: 1px solid var(--line); }
+.run-entry:hover { background: var(--soft); }
+.run-identity { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+:is(.run-card,.run-editor,.run-slip) small { display: block; line-height: 1.5; }
+.run-detail { padding: 0 24px 14px 70px; }
+.run-detail summary, .run-shifts summary { display: flex; align-items: center; width: fit-content; gap: 5px; color: var(--brand-strong); cursor: pointer; font-size: 12px; font-weight: 500; }
+.run-detail[open] summary svg { transform: rotate(180deg); }
+.run-detail[open] summary, .run-shifts[open] summary { margin-bottom: 12px; }
+.run-detail .actions { margin-top: 10px; }
+.run-between { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+.run-between > * { min-width: 0; overflow-wrap: anywhere; }
+.run-between + .run-between { margin-top: 10px; }
+.run-panel, .run-add, .run-slip, .run-panel form { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.run-panel { padding: 24px; }
+.run-panel > section, .run-slip header { padding-top: 16px; border-top: 1px solid var(--line); }
+.run-panel form { max-width: 485px; }
+.run-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.run-steps span { font-size: 13px; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 7px 11px; }
+dialog.form-dialog:has(.run-editor,.run-slip) { width: min(94vw,630px); }
+dialog .run-editor fieldset, .run-tax { display: grid; gap: 12px; min-width: 0; }
+.run-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.run-change { display: grid; grid-template-columns: 1fr 1.3fr .8fr auto; gap: 6px; }
+.run-change > *, .run-panel input { min-width: 0; max-width: 100%; }
+.run-tax { border-top: 1px solid var(--line); padding-top: 14px; }
+dialog label.run-check { display: flex; flex-direction: row; gap: 10px; align-items: center; }
+.run-summary { background: var(--soft); padding: 16px; display: grid; gap: 9px; border-radius: 10px; }
+.run-summary .run-between { margin-top: 0; }
+.run-net { border-top: 1px solid var(--border); padding-top: 10px; font-size: 17px; color: var(--brand-strong); }
+.run-editor .dialog-footer { position: sticky; bottom: calc(-1 * var(--inset)); padding-block: 12px; background: white; z-index: 2; }
+@container (max-width: 880px) {
+  .run-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .run-metrics > div { padding: 16px; }
+  .run-metrics > div:nth-child(3) { border-left: none; }
+  .run-metrics > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .run-grid { grid-template-columns: 1fr 1fr 1fr; padding: 16px; gap: 10px; font-size: 13px; }
+  .run-labels { display: none; }
+  .run-grid .run-identity { grid-column: 1 / 3; }
+  .run-grid > :nth-child(5) { grid-area: 1 / 3; justify-self: end; }
+  .run-grid [data-label]::before { display: block; content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 400; }
+  .run-grid > button { grid-column: 1/-1; min-height: 28px; padding: 0; }
+  .run-detail { padding: 0 16px 16px; }
+  .run-panel { padding: 16px; }
+}
+@container (max-width: 560px) {
+  .run-card .card-header .search,.run-card .card-header .choice { width: 100%; }
+  .run-tabs { gap: 3px; }
+  .run-tabs button { font-size: 12px; padding-inline: 5px; }
+  .run-metrics > div { padding: 12px; }
+  .run-card .card-header button { font-size: 12px; padding-inline: 8px; }
+}
+@media (max-width: 560px) {
+  .run-pair, .run-change { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .run-editor .dialog-footer { position: static; }
+  .run-editor .dialog-footer button { font-size: 12px; }
+}
+@media (max-width: 380px) { .run-pair { grid-template-columns: 1fr; } }
+@media print {
+  body:has(.run-slip) { overflow: visible !important; }
+  .app:has(.run-slip) > header, .workspace:has(.run-slip) > :not(dialog), dialog:has(.run-slip) > :not(.run-slip) { display: none !important; }
+  .app:has(.run-slip), .workspace:has(.run-slip), dialog:has(.run-slip) { position: static !important; display: block; overflow: visible; width: 100%; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; box-shadow: none; animation: none; }
+  dialog:has(.run-slip)::backdrop { background: transparent; backdrop-filter: none; }
+  .run-slip { color: black; }
+}

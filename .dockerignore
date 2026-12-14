@@ -5,3 +5,7 @@ target
 .env.*
 *.md
 compose.yaml
+**/*.pem
+**/*.pfx
+**/*.p12
+**/*.key

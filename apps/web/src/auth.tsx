@@ -11,6 +11,7 @@ export const modules = [
   { id: 'escala', title: 'Escala', hint: 'Plantões de hoje e escala semanal', readable: true },
   { id: 'coberturas', title: 'Coberturas', hint: 'Fila e histórico de coberturas', readable: true },
   { id: 'ponto', title: 'Ponto e pré-folha', short: 'Ponto', hint: 'Marcações, alertas e pré-folha', readable: true },
+  { id: 'folha', title: 'Folha', hint: 'Remuneração, holerites, pagamentos e eSocial', readable: true },
   { id: 'faturamento', title: 'Faturamento', hint: 'Cobranças, boletos e notas', readable: false },
   { id: 'estoque', title: 'Estoque', hint: 'Itens e movimentações', readable: false },
   { id: 'whatsapp', title: 'WhatsApp', hint: 'Conexão e avisos automáticos', readable: false },

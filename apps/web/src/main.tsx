@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CatalogPage } from './CatalogPage'
+import { PayRunPage } from './PayRunPage'
 import { CoveragePage } from './CoveragePage'
 import { BillingPage } from './BillingPage'
 import { StockPage } from './StockPage'
@@ -15,7 +16,7 @@ import { AuthGate, UserMenu, useSession, type Module } from './auth'
 import { Brand, EmptyState, Icon, type IconName } from './ui'
 import './style.css'
 
-type Page = 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'access' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
+type Page = 'payrun' | 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'access' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
 type Section = 'Operação' | 'Gestão' | 'Cadastros'
 type Link = { page: Page, module: Module, title: string, section: Section, icon: IconName }
 const navigation: Link[] = [
@@ -23,6 +24,7 @@ const navigation: Link[] = [
   { page: 'week', module: 'escala', title: 'Escala semanal', section: 'Operação', icon: 'week' },
   { page: 'coverage', module: 'coberturas', title: 'Coberturas', section: 'Operação', icon: 'repeat' },
   { page: 'time', module: 'ponto', title: 'Ponto e pré-folha', section: 'Operação', icon: 'clock' },
+  { page: 'payrun', module: 'folha', title: 'Folha', section: 'Gestão', icon: 'payrun' },
   { page: 'billing', module: 'faturamento', title: 'Faturamento', section: 'Gestão', icon: 'billing' },
   { page: 'stock', module: 'estoque', title: 'Estoque', section: 'Gestão', icon: 'stock' },
   { page: 'whatsapp', module: 'whatsapp', title: 'WhatsApp', section: 'Gestão', icon: 'chat' },
@@ -100,7 +102,7 @@ function App() {
       </div>}
       {!worker && !current ? <EmptyState icon="lock" title="Nenhuma área liberada">
           <p>Peça à coordenação para liberar o seu acesso.</p>
-        </EmptyState> : page === 'billing' ? <BillingPage /> : page === 'stock' ? <StockPage /> :
+        </EmptyState> : page === 'payrun' ? <PayRunPage /> : page === 'billing' ? <BillingPage /> : page === 'stock' ? <StockPage /> :
         page === 'time' ? <TimePage worker={worker} startAlerts={startAlerts} /> : page === 'shifts' ? <Today
         openCoverage={reaches('coverage') ? () => setPage('coverage') : undefined}
         openAlerts={reaches('time') ? () => { setStartAlerts(true); setPage('time') } : undefined} /> : page === 'week' ? <WeeklySchedule /> :

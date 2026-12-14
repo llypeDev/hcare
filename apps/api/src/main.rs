@@ -7,6 +7,7 @@ mod operations;
 mod create_shift;
 mod series;
 mod timekeeping;
+mod payroll;
 mod week;
 mod whatsapp;
 use operations::integration;
@@ -106,6 +107,12 @@ fn app(pool: PgPool) -> Router {
         .route("/api/time/checks/{id}", post(geolocation::check))
         .route("/api/auth/me", get(auth::me))
         .route("/api/auth/password", post(auth::change_password));
+    let payroll = Router::new()
+        .route("/api/folha/{month}", get(payroll::get).post(payroll::change))
+        .route("/api/folha/{month}/preview", post(payroll::preview))
+        .route("/api/folha/{month}/esocial", post(payroll::esocial::submit))
+        .route("/api/folha/{month}/esocial/{id}", post(payroll::esocial::check))
+        .route_layer(module(&["folha"]));
     let billing = Router::new()
         .route("/api/billing", get(operations::billing::list).post(operations::billing::create))
         .route("/api/billing/{id}/close", post(operations::billing::close))
@@ -174,6 +181,7 @@ fn app(pool: PgPool) -> Router {
         .route("/api/shifts/week", get(week::list))
         .route_layer(module(&["escala"]));
     let signed_in = account
+        .merge(payroll)
         .merge(billing)
         .merge(stock)
         .merge(messaging)

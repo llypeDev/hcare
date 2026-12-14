@@ -36,7 +36,7 @@ O painel não controla lotes, validade, compras automáticas ou saldos separados
 
 ## Ponto e pré-folha
 
-Versão inicial para conferência interna. O sistema ainda não foi homologado como registrador oficial. A pré-folha apresenta durações para o DP. Cálculo de remuneração, adicionais, horas extras, aprovação e fechamento de competência ficam para uma etapa posterior.
+Versão inicial para conferência interna. O sistema ainda não foi homologado como registrador oficial. A pré-folha apresenta durações para o DP. Os valores, o fechamento e os pagamentos ficam em [Gestão → Folha](docs/folha.md), com permissão própria.
 
 1. **Coordenação.** Cadastre o profissional, atribua um plantão e acesse **Usuários → Novo usuário**. Escolha **Profissional** e vincule o cadastro correto. Cada profissional pode ter um login ativo. O vínculo é feito no painel.
 2. **Profissional.** Entre com o login individual. Em **Meu ponto**, confira o local e o horário antes de registrar a entrada. Use **Iniciar intervalo**, **Registrar retorno** e **Registrar saída** conforme a jornada. As marcações usam o relógio do servidor. Cada período admite um intervalo opcional. A entrada fica disponível no dia de início, até o término previsto, em plantões atribuídos sem pedido de cobertura. Jornadas abertas continuam visíveis após a virada do dia. Em caso de falha de conexão, atualize a tela para conferir o resultado.
@@ -46,6 +46,14 @@ Versão inicial para conferência interna. O sistema ainda não foi homologado c
 O mês segue o fuso de São Paulo. A apuração divide jornadas e intervalos na fronteira entre competências. A previsão inclui plantões futuros. Somente períodos encerrados e válidos entram nas horas trabalhadas, descontado o intervalo registrado. Um intervalo declarado não gera lacuna de cobertura. As horas sem registro indicam necessidade de conferência e não classificam faltas. O painel de ponto atualiza a cada 20 segundos. Na pré-folha, use **Atualizar** após novos lançamentos.
 
 [Meu ponto](docs/previas/meu-ponto.png) · [Registro de jornada](docs/previas/ponto.png) · [Pré-folha](docs/previas/pre-folha.png)
+
+## Folha
+
+Em **Gestão → Folha**, selecione a competência. Use **Definir valores** para configurar CLT, PJ ou autônomo por hora, plantão ou mês. Confira os lançamentos e envie o CSV para validação contábil. O fechamento preserva os valores e libera o registro de pagamentos. Em **Ver valores**, imprima o demonstrativo individual ou salve em PDF.
+
+Consulte o [guia da Folha](docs/folha.md) antes de usar valores reais. Ele explica as hipóteses das estimativas de 2026, as rubricas manuais e o envio de XML assinado ao eSocial. A integração ainda precisa de homologação com certificado.
+
+[Folha mensal](docs/previas/folha.png) · [Pagamentos](docs/previas/folha-pagamentos.png) · [Holerite](docs/previas/folha-holerite.png) · [Exemplo em PDF](docs/previas/holerite-exemplo.pdf)
 
 ## Geolocalização e alertas de ponto
 
@@ -189,13 +197,13 @@ cargo run --locked -p homecare-api -- disable-user joao.souza
 
 | Perfil | Permissão |
 | --- | --- |
-| `coordenacao` | Gerencia cadastros, usuários, escala, WhatsApp, coberturas, lançamentos justificados, faturamento e estoque. Consulta e exporta a pré-folha. |
-| `dp` | Consulta escala, cadastros, jornadas e pré-folha. Sem acesso a faturamento, estoque e gestão de usuários. |
+| `coordenacao` | Gerencia cadastros, usuários, escala, WhatsApp, coberturas, lançamentos justificados, folha, faturamento e estoque. Consulta e exporta a pré-folha. |
+| `dp` | Consulta escala, cadastros, jornadas, pré-folha e folha, incluindo valores. Sem acesso a faturamento, estoque e gestão de usuários. |
 | `profissional` | Consulta os próprios plantões e registra o próprio ponto. Sem acesso aos módulos administrativos. |
 
 A tabela mostra o acesso padrão de cada perfil. Em **Cadastros → Acessos**, quem tem acesso a **Usuários e acessos** ajusta, pessoa por pessoa, o nível em cada área: **Sem acesso**, **Consulta** ou **Edição**.
 
-- As áreas são Escala (Plantões de hoje e Escala semanal), Coberturas, Ponto e pré-folha, Faturamento, Estoque, WhatsApp, Profissionais, Locais de atendimento e Usuários e acessos.
+- As áreas são Escala (Plantões de hoje e Escala semanal), Coberturas, Ponto e pré-folha, Folha, Faturamento, Estoque, WhatsApp, Profissionais, Locais de atendimento e Usuários e acessos.
 - Faturamento, Estoque, WhatsApp e Usuários não têm modo de consulta: o acesso é completo ou nenhum.
 - A API aplica a regra a cada chamada, então a mudança vale na hora. O menu da pessoa se ajusta quando ela recarrega a página.
 - Quem tem Escala, Coberturas ou Ponto sem a área de Profissionais ou de Locais continua vendo os nomes nas listas, sem telefone, endereço nem posição no mapa.

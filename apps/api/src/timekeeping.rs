@@ -124,21 +124,21 @@ pub struct Month {
     month: String,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct PayrollLine {
-    professional_id: i32,
-    professional: String,
-    shift_id: i32,
-    location: String,
-    starts_at: String,
-    ends_at: String,
-    planned: i64,
-    worked: i64,
-    paused: i64,
-    completed: i64,
-    pending: i64,
-    gap: i64,
-    ended: bool,
+    pub(crate) professional_id: i32,
+    pub(crate) professional: String,
+    pub(crate) shift_id: i32,
+    pub(crate) location: String,
+    pub(crate) starts_at: String,
+    pub(crate) ends_at: String,
+    pub(crate) planned: i64,
+    pub(crate) worked: i64,
+    pub(crate) paused: i64,
+    pub(crate) completed: i64,
+    pub(crate) pending: i64,
+    pub(crate) gap: i64,
+    pub(crate) ended: bool,
 }
 
 pub async fn payroll(

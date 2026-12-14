@@ -1,5 +1,5 @@
 /* Access panel: one row per person, one column per area. */
-.access-matrix table { min-width: 940px; }
+.access-matrix table { min-width: 1020px; }
 .access-matrix th, .access-matrix td { padding-inline: 8px; }
 .access-matrix tr > :first-child { padding-left: 24px; }
 .access-matrix tbody th { text-align: left; font-weight: 500; min-width: 190px; }
