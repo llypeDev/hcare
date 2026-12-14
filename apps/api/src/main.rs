@@ -191,7 +191,12 @@ fn app(pool: PgPool) -> Router {
             "/webhooks/whatsapp",
             get(whatsapp::meta::verify).post(whatsapp::meta::receive),
         )
-        .route("/webhooks/wppconnect/{token}", post(whatsapp::wppconnect::receive))
+        // A message event may carry its media inline, well past the default limit.
+        .route(
+            "/webhooks/wppconnect/{token}",
+            post(whatsapp::wppconnect::receive)
+                .layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)),
+        )
         .route("/webhooks/asaas", post(integration::webhook))
         .merge(signed_in)
         .with_state(pool);

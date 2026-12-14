@@ -153,13 +153,23 @@ impl Gateway {
         STANDARD.decode(media["base64"].as_str()?).ok()
     }
 
-    /// Phone digits of whoever sent a private message, resolving a LID when needed.
-    pub(super) async fn sender(&self, client: &reqwest::Client, event: &Value) -> Option<String> {
+    /// Every way the stored phone of whoever sent a private message may be written,
+    /// resolving a LID when needed. Empty when the sender cannot be identified.
+    pub(super) async fn sender(&self, client: &reqwest::Client, event: &Value) -> Vec<String> {
         let from = &event["from"];
-        match from.as_str() {
-            Some(lid) if lid.ends_with("@lid") => self.phone_of_lid(client, lid).await,
-            _ => number(from),
-        }
+        let lid = from.as_str().filter(|from| from.ends_with("@lid"));
+        let phone = match lid {
+            Some(lid) => self.phone_of_lid(client, lid).await,
+            None => number(from),
+        };
+        // No personal data here: only what kind of message and address arrived.
+        eprintln!(
+            "WhatsApp: mensagem {} recebida por {}, remetente {}.",
+            event["type"].as_str().unwrap_or("desconhecida"),
+            if lid.is_some() { "LID" } else { "telefone" },
+            if phone.is_some() { "identificado" } else { "não identificado" },
+        );
+        phone.as_deref().map(variants).unwrap_or_default()
     }
 
     /// WhatsApp may address a chat by an opaque LID instead of the phone number.
@@ -191,6 +201,21 @@ fn number(wid: &Value) -> Option<String> {
     let user = user.split(':').next()?;
     (server == "c.us" && !user.is_empty() && user.bytes().all(|c| c.is_ascii_digit()))
         .then(|| user.to_owned())
+}
+
+/// WhatsApp identifies Brazilian mobiles registered before the ninth digit without it,
+/// while the catalog stores what people dial. Either form names the same line.
+fn variants(number: &str) -> Vec<String> {
+    let mut all = vec![number.to_owned()];
+    if let Some(local) = number.strip_prefix("55").filter(|n| n.bytes().all(|c| c.is_ascii_digit())) {
+        let (area, line) = local.split_at(local.len().min(2));
+        match line.len() {
+            9 if line.starts_with('9') => all.push(format!("55{area}{}", &line[1..])),
+            8 => all.push(format!("55{area}9{line}")),
+            _ => (),
+        }
+    }
+    all
 }
 
 fn answer(body: &str) -> Option<&'static str> {
@@ -278,17 +303,17 @@ async fn reply(pool: &PgPool, gateway: &Gateway, event: &Value) -> Result<(), sq
     }
     let sender = match client() {
         Ok(client) => gateway.sender(&client, event).await,
-        Err(_) => None,
+        Err(_) => Vec::new(),
     };
-    let Some(sender) = sender else {
+    if sender.is_empty() {
         return Ok(());
-    };
+    }
     // A bare answer is only unambiguous while that number has a single open request.
     sqlx::query(&format!(
         "UPDATE shift_confirmations c SET state=$1 FROM shifts s
-         WHERE $2 IN (c.recipient,c.wa_id) AND {OPEN} AND 1=(
+         WHERE (c.recipient=ANY($2) OR c.wa_id=ANY($2)) AND {OPEN} AND 1=(
             SELECT count(*) FROM shift_confirmations c JOIN shifts s ON s.id=c.shift_id
-            WHERE $2 IN (c.recipient,c.wa_id) AND {OPEN})"
+            WHERE (c.recipient=ANY($2) OR c.wa_id=ANY($2)) AND {OPEN})"
     ))
     .bind(state)
     .bind(sender)

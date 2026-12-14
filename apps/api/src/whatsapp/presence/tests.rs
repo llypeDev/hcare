@@ -143,7 +143,9 @@ async fn photo_and_location_confirm_presence(pool: PgPool) {
 
     // Outside the radius coordination decides, and the entry keeps the evidence time.
     send_request(pool, gateway, &client, 2, 1, Some(1)).await.unwrap();
-    assert!(feed(message("chat", "5511000000002@c.us", json!({"body":"https://maps.google.com/?q=-30.10,-51.30"}))).await);
+    // WhatsApp may report the sender without the ninth digit and no stored ID to match.
+    sqlx::query("UPDATE presence_requests SET recipient='5511900000002',wa_id=NULL WHERE shift_id=2").execute(pool).await.unwrap();
+    assert!(feed(message("chat", "551100000002@c.us", json!({"body":"https://maps.google.com/?q=-30.10,-51.30"}))).await);
     sqlx::query("UPDATE presence_requests SET photo=$1,photo_at=now() WHERE shift_id=2")
         .bind(jpeg(8)).execute(pool).await.unwrap();
     let request: i32 = sqlx::query_scalar("SELECT id FROM presence_requests WHERE shift_id=2").fetch_one(pool).await.unwrap();

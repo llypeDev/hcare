@@ -27,6 +27,10 @@ fn identifiers_and_answers() {
     for text in ["", "12", "sim, mas chego atrasado", "ok", "talvez"] {
         assert_eq!(answer(text), None);
     }
+    assert_eq!(variants("5551987654321"), ["5551987654321", "555187654321"]);
+    assert_eq!(variants("555187654321"), ["555187654321", "5551987654321"]);
+    assert_eq!(variants("551132654321"), ["551132654321", "5511932654321"]);
+    assert_eq!(variants("351912345678"), ["351912345678"]);
     assert!(same(b"abc", b"abc"));
     assert!(!same(b"abc", b"abd"));
     assert!(!same(b"abc", b"abcd"));

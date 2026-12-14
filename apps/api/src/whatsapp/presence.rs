@@ -292,7 +292,8 @@ pub(super) async fn incoming(
     let Ok(client) = client() else {
         return Ok(true);
     };
-    let Some(sender) = gateway.sender(&client, event).await else {
+    let sender = gateway.sender(&client, event).await;
+    let Some(reply_to) = sender.first().cloned() else {
         return Ok(true);
     };
     let reply = if exit {
@@ -301,13 +302,17 @@ pub(super) async fn incoming(
         let open: Option<i32> = sqlx::query_scalar(
             "SELECT r.id FROM presence_requests r
              JOIN shifts s ON s.id=r.shift_id AND s.version=r.version
-             WHERE $1 IN (r.recipient,r.wa_id) AND r.outcome IS NULL AND r.delivery<>'failed'
+             WHERE (r.recipient=ANY($1) OR r.wa_id=ANY($1)) AND r.outcome IS NULL AND r.delivery<>'failed'
                AND s.ends_at>clock_timestamp() ORDER BY r.id DESC LIMIT 1",
         )
         .bind(&sender)
         .fetch_optional(pool)
         .await?;
         // Photos and pins from anyone without an open request are not ours to keep.
+        eprintln!(
+            "WhatsApp: pedido de presença aberto {} para o remetente.",
+            if open.is_some() { "encontrado" } else { "não encontrado" }
+        );
         let Some(id) = open else {
             return Ok(true);
         };
@@ -345,16 +350,16 @@ pub(super) async fn incoming(
     };
     if let Some(text) = reply {
         // The record is already saved. A lost acknowledgement changes nothing.
-        gateway.send(&client, &sender, &text).await;
+        gateway.send(&client, &reply_to, &text).await;
     }
     Ok(true)
 }
 
-async fn leave(pool: &PgPool, sender: &str) -> Result<Option<String>, sqlx::Error> {
+async fn leave(pool: &PgPool, sender: &[String]) -> Result<Option<String>, sqlx::Error> {
     let at: Option<String> = sqlx::query_scalar(
         "UPDATE work_periods w SET exited_at=date_trunc('second',clock_timestamp())
          WHERE w.id=(SELECT r.period_id FROM presence_requests r
-                     WHERE $1 IN (r.recipient,r.wa_id) AND r.period_id IS NOT NULL
+                     WHERE (r.recipient=ANY($1) OR r.wa_id=ANY($1)) AND r.period_id IS NOT NULL
                      ORDER BY r.id DESC LIMIT 1)
            AND w.voided_at IS NULL AND w.exited_at IS NULL
            AND (w.paused_at IS NULL OR w.resumed_at IS NOT NULL)
