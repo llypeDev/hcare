@@ -234,7 +234,9 @@ Nos filtros da **Escala semanal** e no formulário de **Novo plantão**, busque 
 
 [Cards da equipe](docs/previas/profissionais.png) · [Busca de profissionais](docs/previas/filtro-profissionais.png) · [Busca de locais](docs/previas/filtro-locais.png) · [Calendário](docs/previas/calendario-plantao.png) · [Calendário no celular](docs/previas/calendario-celular.png)
 
-Em **Locais de atendimento**, quem tem permissão de edição começa na visualização [**Mapa**](docs/previas/mapa-locais.png). Selecione um nome para aproximar o mapa ou use **Ver todos** para enquadrar os marcadores. Use **Marcar no mapa** ou **Editar** para posicionar um local com um clique. A conferência de ponto é opcional e depende da configuração do raio. O mapa carrega imagens de `tile.openstreetmap.org`, então o navegador precisa de acesso a esse endereço. A lista fica disponível também para quem tem acesso de leitura.
+Em **Locais de atendimento**, quem tem permissão de edição começa na visualização **Mapa**. O mapa acompanha o tema [claro](docs/previas/mapa-locais.png) ou [escuro](docs/previas/mapa-locais-escuro.png). Selecione um nome ou marcador para destacar o local e ver o raio configurado. Pelo teclado, use **Tab** para chegar ao marcador e **Enter** ou **Espaço** para selecioná-lo. Use **Ver todos** para enquadrar os marcadores.
+
+Use **Marcar no mapa** ou **Editar** para posicionar um local com um clique. A conferência de ponto é opcional e depende da configuração do raio. O mapa carrega imagens de `tile.openstreetmap.org`, então o navegador precisa de acesso a esse endereço. A lista fica disponível também para quem tem acesso de leitura.
 
 No formulário do local, informe o **CEP** e, se quiser, o **Número** e use **Buscar CEP**. O painel consulta o ViaCEP (`viacep.com.br`), preenche o campo **Endereço** com rua, bairro, cidade e UF e posiciona o marcador no trecho da rua com o CEP mais próximo. O CEP e o número não são campos separados no cadastro: ficam gravados dentro do texto do endereço.
 

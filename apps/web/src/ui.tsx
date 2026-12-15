@@ -77,7 +77,7 @@ export function Loading({ children }: { children: ReactNode }) {
 }
 
 export function Brand({ subtitle }: { subtitle?: string }) {
-  return <div className="brand"><img width="36" height="36" src="/homecare.svg" alt="" />
+  return <div className="brand"><img width="36" height="36" src="/homecare.svg?v=2" alt="" />
     <span>Homecare{subtitle && <small>{subtitle}</small>}</span>
   </div>
 }

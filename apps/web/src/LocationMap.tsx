@@ -13,8 +13,8 @@ const hasPosition = (e: Entry): e is Site => e.latitude != null && e.longitude !
 function pinIcon(selected: boolean) {
   return L.divIcon({
     className: selected ? 'site-pin selected' : 'site-pin',
-    iconSize: [30, 36], iconAnchor: [15, 35], tooltipAnchor: [0, -32],
-    html: '<svg viewBox="0 0 32 38" aria-hidden="true"><path d="M16 36C14 34 2 23 2 16a14 14 0 1 1 28 0c0 7-12 18-14 20Z" stroke="white" stroke-width="2" fill="currentColor"/><circle cx="16" cy="16" r="5" fill="white"/></svg>',
+    iconSize: [34, 40], iconAnchor: [17, 39], tooltipAnchor: [0, -39],
+    html: '<svg viewBox="0 0 34 40" aria-hidden="true"><path d="M17 38C15 36 2 24 2 17a15 15 0 1 1 30 0c0 7-13 19-15 21Z" stroke="var(--pin-edge)" stroke-width="2.5" fill="var(--pin-fill)"/><circle cx="17" cy="17" r="6" fill="var(--pin-center)"/></svg>',
   })
 }
 
@@ -29,6 +29,7 @@ export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
   const [reset, setReset] = useState(0)
   const prevBounds = useRef('')
   const mapClick = useRef(false)
+  const keyboardPick = useRef<number | null>(null)
   const pick = useRef(onPosition)
   pick.current = onPosition
 
@@ -61,16 +62,33 @@ export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
       bounds.extend(point)
       const focus = selected === pin.id
       if (focus && pin.radius_m) {
-        L.circle(point, { radius: pin.radius_m, color: '#4d7c0f', weight: 1.5, fillOpacity: .12, interactive: false }).addTo(layer)
+        L.circle(point, { radius: pin.radius_m, className: 'site-radius', weight: 2, fillOpacity: .18, interactive: false }).addTo(layer)
       }
-      const label = document.createElement('span')
-      label.textContent = pin.name
-      const marker = L.marker(point, { icon: pinIcon(focus), title: pin.name, alt: pin.name,
-        keyboard: !!onSelect, zIndexOffset: focus ? 500 : 0 }).addTo(layer)
+      const marker = L.marker(point, { icon: pinIcon(focus),
+        keyboard: !!onSelect, zIndexOffset: focus ? 500 : 0 })
       if (onSelect) {
-        marker.bindTooltip(label, { direction: 'top' }).on('click', () => onSelect(pin.id))
-        if (focus) marker.openTooltip()
+        const label = document.createElement('span')
+        label.textContent = pin.name
+        marker.bindTooltip(label, { direction: 'top', opacity: 1, permanent: focus })
+          .on('add', () => {
+            // Leaflet creates the icon after the initial view is set. A title would duplicate the tooltip.
+            const icon = marker.getElement()
+            icon?.setAttribute('aria-label', pin.name)
+            icon?.setAttribute('aria-pressed', String(focus))
+            if (keyboardPick.current === pin.id) {
+              keyboardPick.current = null
+              icon?.focus({ preventScroll: true })
+            }
+          })
+          .on('keydown', ({ originalEvent }) => {
+            if (originalEvent.key !== 'Enter' && originalEvent.key !== ' ') return
+            L.DomEvent.stop(originalEvent)
+            if (!focus) keyboardPick.current = pin.id
+            onSelect(pin.id)
+          })
+          .on('click', () => onSelect(pin.id))
       }
+      marker.addTo(layer)
     }
     const target = pins.find(p => p.id === selected)
     const key = [reset, selected, bounds.isValid() ? bounds.toBBoxString() : ''].join(':')
