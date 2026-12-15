@@ -4,9 +4,9 @@
 .run-metrics > div:first-child { border: none; background: var(--tint); color: var(--brand-strong); }
 .run-metrics strong { font-size: clamp(17px,2cqw,24px); letter-spacing: -.04em; font-weight: 600; }
 .run-metrics span { font-weight: 500; font-size: 13px; }
-.run-metrics progress { display: block; appearance: none; border: 0; height: 6px; border-radius: 8px; width: 100%; margin-top: 4px; overflow: hidden; background: var(--color-brand-100); accent-color: var(--brand); }
+.run-metrics progress { display: block; appearance: none; border: 0; height: 6px; border-radius: 8px; width: 100%; margin-top: 4px; overflow: hidden; background: var(--color-brand-100); accent-color: var(--lime); }
 .run-metrics progress::-webkit-progress-bar { background: var(--color-brand-100); }
-.run-metrics progress::-webkit-progress-value { background: var(--brand); border-radius: 8px; }
+.run-metrics progress::-webkit-progress-value { background: var(--lime); border-radius: 8px; }
 .run-tabs { display: flex; gap: 12px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .run-tabs button { padding: 8px 10px 13px; font-weight: 600; background: none; color: var(--muted); border: none; border-bottom: 2px solid transparent; box-shadow: none; border-radius: 0; }
 .run-tabs button[aria-pressed=true] { color: var(--brand-strong); border-color: currentColor; }
@@ -73,7 +73,7 @@ dialog label.run-check { display: flex; flex-direction: row; gap: 10px; align-it
 }
 @media (max-width: 380px) { .run-pair { grid-template-columns: 1fr; } }
 @media print {
-  body:has(.run-slip) { overflow: visible !important; }
+  body:has(.run-slip), .app:has(.run-slip) { background: white; overflow: visible !important; }
   .app:has(.run-slip) > header, .workspace:has(.run-slip) > :not(dialog), dialog:has(.run-slip) > :not(.run-slip) { display: none !important; }
   .app:has(.run-slip), .workspace:has(.run-slip), dialog:has(.run-slip) { position: static !important; display: block; overflow: visible; width: 100%; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; box-shadow: none; animation: none; }
   dialog:has(.run-slip)::backdrop { background: transparent; backdrop-filter: none; }

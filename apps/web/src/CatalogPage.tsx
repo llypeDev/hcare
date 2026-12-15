@@ -125,7 +125,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
       </form>
     </FormDialog>}
     <section className={'card catalog' + (isProfessional && alternate ? ' grid-view' : '')} aria-label="Cadastros">
-      <div className="card-header"><h2>{isProfessional ? 'Equipe' : 'Locais cadastrados'}</h2>
+      <div className="card-header"><Icon name={isProfessional ? 'people' : 'location'} /><h2>{isProfessional ? 'Equipe' : 'Locais cadastrados'}</h2>
         {!loading && !loadError && <span className="badge" aria-live="polite">{visible.length}</span>}
         {isProfessional && roles.length > 0 && <Choice aria-label="Filtrar por função" value={role} onChange={setRole}>
           <option value="">Todas as funções</option>

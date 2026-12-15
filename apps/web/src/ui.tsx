@@ -4,14 +4,14 @@ import {
   ChevronDown, ChevronLeft, ChevronRight, Clock, Copy01, Cube01, DotsVertical, Download01, Edit03, Home03,
   Hourglass01, InfoCircle, Key01, List, Lock01, LogOut01, MarkerPin01, Menu01, MessageChatCircle,
   Package, Plus, RefreshCw01, Repeat01, SearchLg, ShieldTick, Trash01, User01, UserCircle, Users01,
-  Wallet01, X, LayoutLeft, FileCheck02, Settings01,
+  Bell01, Wallet01, X, LayoutLeft, FileCheck02, Settings01,
 } from '@untitledui/icons'
 import { Button } from '@/components/base/buttons/button'
 import { BadgeWithDot } from '@/components/base/badges/badges'
 import { Input } from '@/components/base/input/input'
 
 const icons = {
-  user: User01, users: UserCircle, lock: Lock01, logout: LogOut01, key: Key01,
+  bell: Bell01, user: User01, users: UserCircle, lock: Lock01, logout: LogOut01, key: Key01,
   arrow: ArrowRight, down: ChevronDown, close: X, search: SearchLg, menu: Menu01, shield: ShieldTick, list: List,
   calendar: Calendar, today: CalendarCheck01, week: CalendarDate, people: Users01, location: MarkerPin01,
   plus: Plus, refresh: RefreshCw01, left: ChevronLeft, right: ChevronRight, success: CheckCircle,
@@ -76,8 +76,10 @@ export function Loading({ children }: { children: ReactNode }) {
   return <div className="empty-state" role="status"><span className="spinner" aria-hidden="true" />{children}</div>
 }
 
-export function Brand() {
-  return <div className="brand"><img width="36" height="36" src="/homecare.svg" alt="" />Homecare</div>
+export function Brand({ subtitle }: { subtitle?: string }) {
+  return <div className="brand"><img width="36" height="36" src="/homecare.svg" alt="" />
+    <span>Homecare{subtitle && <small>{subtitle}</small>}</span>
+  </div>
 }
 
 export function matches(query: string, ...values: (string | number | undefined)[]) {
@@ -102,7 +104,7 @@ export function SearchField({ placeholder, value, onChange }: {
 }) {
   const input = useRef<HTMLInputElement>(null)
   return <div className="search">
-    <Input size="md" type="search" ref={input} icon={SearchLg} aria-label={placeholder} placeholder={placeholder}
+    <Input size="md" wrapperClassName="search-field" type="search" ref={input} icon={SearchLg} aria-label={placeholder} placeholder={placeholder}
       inputClassName={value ? "pr-10" : undefined} value={value} onChange={onChange}
       onKeyDown={event => {
         if (event.key === 'Escape' && value) { event.preventDefault(); onChange('') }

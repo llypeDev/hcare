@@ -128,7 +128,7 @@ export function UsersPage() {
       </form>
     </FormDialog>}
     <section className="card" aria-label="Usuários">
-      <div className="card-header"><h2>Usuários cadastrados</h2>
+      <div className="card-header"><Icon name="users" /><h2>Usuários cadastrados</h2>
         {!loading && !loadError && <span className="badge" aria-live="polite">{visible.length}</span>}
         <SearchField placeholder="Buscar usuário ou perfil" value={search} onChange={setSearch} />
       </div>

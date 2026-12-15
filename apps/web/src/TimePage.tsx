@@ -175,8 +175,9 @@ function Attendance({ worker }: { worker: boolean }) {
   </>
 }
 
-export function TimePage({ worker, startAlerts }: { worker: boolean, startAlerts: boolean }) {
-  const [tab, setTab] = useState(startAlerts && !worker ? 'alerts' : 'time')
+export type TimeTab = 'time' | 'alerts' | 'presence' | 'payroll'
+
+export function TimePage({ worker, tab, setTab }: { worker: boolean, tab: TimeTab, setTab: (tab: TimeTab) => void }) {
   const canManage = useCanEdit('ponto')
   return <>
     <div className="heading">

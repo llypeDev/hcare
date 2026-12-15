@@ -168,7 +168,7 @@ export function Today({ openCoverage, openAlerts }: { openCoverage?: () => void,
     </div>
     <section className="card" aria-label="Escala do dia">
       <div className="card-header">
-        <h2>Escala do dia</h2>{ready && <span className="badge" aria-live="polite">{visible.length}</span>}
+        <Icon name="calendar" /><h2>Escala do dia</h2>{ready && <span className="badge" aria-live="polite">{visible.length}</span>}
         <SearchField placeholder="Buscar profissional ou local" value={search} onChange={setSearch} />
         <div className="switcher" role="group" aria-label="Visualização">
           <button aria-label="Lista" title="Lista" aria-pressed={!timeline} onClick={() => { setProbe(null); setTimeline(false) }}><Icon name="list" size={21} /></button>

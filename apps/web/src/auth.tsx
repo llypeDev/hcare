@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Avatar, Brand, FormDialog, Icon, Loading, Message } from './ui'
-import { Lock01, User01 } from '@untitledui/icons'
 import { Button } from '@/components/base/buttons/button'
 import { Input } from '@/components/base/input/input'
 
@@ -69,8 +68,8 @@ function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, 
     finally { setSending(false) }
   }
   return <main className="login">
+    <Brand />
     <div className="login-content">
-      <Brand />
       <form onSubmit={submit} autoCapitalize="none">
         <div>
           <h1>Acesse sua conta</h1>
@@ -81,23 +80,14 @@ function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, 
           <button type="button" disabled={sending} onClick={retry}><Icon name="refresh" />Tentar novamente</button>
         </Message>}
         {ended && !error && <Message appearance="information" role="status">Sua sessão terminou. Entre novamente.</Message>}
-        <Input size="lg" label="Usuário" name="login" icon={User01} placeholder="Digite seu usuário"
+        <Input size="lg" wrapperClassName="login-field" label="Usuário" name="login" placeholder="Digite seu usuário"
           autoComplete="username" autoFocus isRequired hideRequiredIndicator isDisabled={sending} />
-        <Input size="lg" label="Senha" name="password" icon={Lock01} placeholder="Digite sua senha" type="password"
+        <Input size="lg" wrapperClassName="login-field" label="Senha" name="password" placeholder="Digite sua senha" type="password"
           autoComplete="current-password" isRequired hideRequiredIndicator isDisabled={sending} />
         {error && <Message appearance="danger" role="alert">{error}</Message>}
         <Button type="submit" size="lg" isLoading={sending}>Entrar</Button>
       </form>
       <p className="login-note"><Icon name="shield" />Acesso restrito à equipe Homecare</p>
-    </div>
-    <div className="login-art" aria-hidden="true">
-      <picture>
-        <source media="(min-width: 841px) and (aspect-ratio > 1/1)" srcSet="/homecare-team.webp" />
-        <img src="/homecare.svg" alt="" />
-      </picture>
-      <div><span className="art-kicker">Cuidado domiciliar</span>
-        <p>Cuidar é estar presente.</p>
-      </div>
     </div>
   </main>
 }
@@ -212,8 +202,6 @@ export function UserMenu() {
     }}>
       <button ref={trigger} className="profile-button subtle" aria-label={'Minha conta, ' + user.name} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Avatar name={user.name} />
-        <span className="profile-name">{user.name}<small>{roleLabels[user.role]}</small></span>
-        <Icon name="dots" size={20} />
       </button>
       {open && <div className="profile-options card">
         <p>{user.name}<small>{roleLabels[user.role]}</small></p>

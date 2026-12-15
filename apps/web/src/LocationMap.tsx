@@ -61,7 +61,7 @@ export function MapCanvas({ pins, selected, onSelect, onPosition, reference }: {
       bounds.extend(point)
       const focus = selected === pin.id
       if (focus && pin.radius_m) {
-        L.circle(point, { radius: pin.radius_m, color: '#6941c6', weight: 1.5, fillOpacity: .12, interactive: false }).addTo(layer)
+        L.circle(point, { radius: pin.radius_m, color: '#4d7c0f', weight: 1.5, fillOpacity: .12, interactive: false }).addTo(layer)
       }
       const label = document.createElement('span')
       label.textContent = pin.name

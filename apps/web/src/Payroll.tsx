@@ -85,7 +85,7 @@ export function Payroll() {
         </div>
         {total.pending > 0 && <Message appearance="warning" role="status">Confira as jornadas abertas e os trechos de plantões encerrados sem registro. A ausência de marcações não comprova falta.</Message>}
         <section className="card">
-          <div className="card-header"><h2>Horas por profissional</h2><span className="badge">{groups.size}</span>
+          <div className="card-header"><Icon name="clock" /><h2>Horas por profissional</h2><span className="badge">{groups.size}</span>
             <span className="card-hint">Selecione uma pessoa para conferir cada plantão.</span></div>
           {Array.from(groups, ([id, lines]) => <Person key={month + '-' + id} lines={lines} />)}
           <p className="card-footer hint">Durações em horas, minutos e segundos. Cada mês contabiliza somente o trecho correspondente no horário de São Paulo. A previsão inclui plantões futuros.</p>

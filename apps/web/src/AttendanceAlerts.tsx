@@ -113,7 +113,7 @@ export function AttendanceAlerts() {
     </div>
     {saved && <Message appearance="success" role="status">Conferência registrada.</Message>}
     <section className="card">
-      <div className="card-header"><h2>Alertas do dia</h2>
+      <div className="card-header"><Icon name="bell" /><h2>Alertas do dia</h2>
         {rows && <Lozenge appearance={pending.length ? 'warning' : 'success'}>{pending.length} pendentes</Lozenge>}
         <span className="card-hint">Atualização a cada 20 segundos · São Paulo</span>
       </div>

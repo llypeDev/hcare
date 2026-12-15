@@ -97,8 +97,8 @@ button.urgent-time { background: #fef3f2; color: var(--red); border-color: #fecd
 .presence-facts li { display: flex; gap: 8px; align-items: flex-start; }
 .presence-facts svg { margin-top: 2px; }
 .presence-facts strong { font-weight: 600; color: var(--ink); }
-.presence-facts strong.inside, .presence-facts .entered, .presence-facts .entered svg { color: #067647; }
-.presence-facts strong.outside { color: #b54708; }
+.presence-facts strong.inside, .presence-facts .entered, .presence-facts .entered svg { color: var(--color-green-700); }
+.presence-facts strong.outside { color: var(--color-yellow-700); }
 .presence-facts .entered { font-weight: 500; }
 .presence-card footer { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
 .presence-card footer button { min-height: 36px; font-size: 13px; }

@@ -6,7 +6,7 @@ MVP de escala, confirmação pelo WhatsApp, coberturas, registro de jornada, pr�
 
 [Login](docs/previas/login.png) · [Plantões de hoje](docs/previas/hoje.png) · [Escala semanal](docs/previas/semana.png) · [Painel no celular](docs/previas/celular.png)
 
-No computador, use a barra lateral para alternar entre os módulos. No celular, abra o menu ao lado da marca Homecare. O avatar abre as opções de senha e saída. Cada perfil vê apenas os módulos que pode acessar. As capturas usam dados fictícios.
+No topo, escolha a seção e depois o módulo. A lupa abre a busca de módulos (Ctrl + K ou ⌘ + K), a engrenagem abre Integrações e o sino mostra os alertas de ponto. Use o avatar para alterar a senha ou sair. Cada perfil vê apenas os módulos que pode acessar. As capturas usam dados fictícios.
 
 ## Central de Integrações
 

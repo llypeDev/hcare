@@ -105,7 +105,7 @@ export function AccessPage() {
       setNotice('Acessos de ' + saved.name + ' salvos. Já estão valendo, e o menu da pessoa muda quando ela recarregar a página.')
     }} />}
     <section className="card" aria-label="Acessos por pessoa">
-      <div className="card-header"><h2>Equipe administrativa</h2>
+      <div className="card-header"><Icon name="shield" /><h2>Equipe administrativa</h2>
         {!loading && !loadError && <span className="badge" aria-live="polite">{visible.length}</span>}
         <SearchField placeholder="Buscar pessoa ou perfil" value={search} onChange={setSearch} />
       </div>
