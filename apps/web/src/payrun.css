@@ -44,7 +44,7 @@ dialog label.run-check { display: flex; flex-direction: row; gap: 10px; align-it
 .run-summary { background: var(--soft); padding: 16px; display: grid; gap: 9px; border-radius: 10px; }
 .run-summary .run-between { margin-top: 0; }
 .run-net { border-top: 1px solid var(--border); padding-top: 10px; font-size: 17px; color: var(--brand-strong); }
-.run-editor .dialog-footer { position: sticky; bottom: calc(-1 * var(--inset)); padding-block: 12px; background: white; z-index: 2; }
+.run-editor .dialog-footer { position: sticky; bottom: calc(-1 * var(--inset)); padding-block: 12px; background: var(--surface); z-index: 2; }
 @container (max-width: 880px) {
   .run-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .run-metrics > div { padding: 16px; }

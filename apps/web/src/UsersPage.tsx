@@ -7,7 +7,7 @@ import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResu
 type Account = { id: number, login: string, name: string, role: Role, active: boolean, locked: boolean, professional_id: number | null }
 
 /** User management, shown only to the coordination profile. The API enforces the same rule. */
-export function UsersPage() {
+export function UsersPage({ create }: { create?: boolean }) {
   const me = useSession()?.user
   const [accounts, setAccounts] = useState<Account[]>([])
   const [revision, setRevision] = useState(0)
@@ -17,7 +17,7 @@ export function UsersPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<Account | null>(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(create ?? false)
   const [search, setSearch] = useState('')
   const [role, setRole] = useState<Role>('dp')
   const [people, setPeople] = useState<Entry[] | null>(null)

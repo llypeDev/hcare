@@ -2,9 +2,9 @@
 .catalog .choice { width: 205px; margin-left: auto; }
 .catalog .choice + .search { margin-left: 0; width: clamp(200px, 26cqw, 300px); }
 .catalog.grid-view { background: transparent; border: 0; box-shadow: none; overflow: visible; }
-.grid-view .card-header { padding: 16px 20px; margin-bottom: 18px; background: white; border-radius: 16px; box-shadow: var(--card-shadow); }
+.grid-view .card-header { padding: 16px 20px; margin-bottom: 18px; background: var(--surface); border-radius: 16px; box-shadow: var(--card-shadow); }
 .people-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 295px), 1fr)); gap: 18px; }
-.people-cards li { min-width: 0; border-radius: 16px; background: white; box-shadow: var(--card-shadow); display: flex; flex-direction: column; transition: box-shadow .15s, border-color .15s; }
+.people-cards li { min-width: 0; border-radius: 16px; background: var(--surface); box-shadow: var(--card-shadow); display: flex; flex-direction: column; transition: box-shadow .15s, border-color .15s; }
 .people-cards li:hover, .people-cards li:focus-within { box-shadow: 0 0 0 1px var(--color-brand-300); }
 .profile-summary { display: flex; gap: 15px; padding: 21px 20px 16px; align-items: center; overflow-wrap: anywhere; }
 .profile-summary .avatar { width: 62px; height: 62px; font-size: 20px; }
@@ -40,7 +40,7 @@
 .map-canvas .site-pin.selected { color: var(--color-brand-900); }
 .map-canvas .leaflet-tooltip { font: 600 13px/1.4 var(--font-body); width: max-content; max-width: min(200px, 70vw); padding: 7px 10px; white-space: normal; overflow-wrap: anywhere; border: 0; border-radius: 8px; color: var(--ink); }
 .map-frame .fit-sites, .map-error { position: absolute; z-index: 1000; right: 12px; top: 12px; min-height: 34px; font-size: 13px; }
-.map-error { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; top: auto; bottom: 25px; left: 12px; padding: 6px; background: white; border-radius: 8px; }
+.map-error { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; top: auto; bottom: 25px; left: 12px; padding: 6px; background: var(--surface); border-radius: 8px; }
 .map-error button { padding: 4px 8px; min-height: 28px; font-size: 12px; }
 @container (max-width: 850px) {
   .catalog .choice { margin-left: 0; width: 40%; order: 1; flex-grow: 1; }

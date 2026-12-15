@@ -5,7 +5,7 @@
 .choice .hc-select__control, .date-group, .month-trigger {
   display: flex; align-items: center; min-width: 0; min-height: 40px;
   padding: 0 12px; border: 1px solid var(--border); border-radius: 10px;
-  background: white; color: var(--ink); font-size: 14px; font-weight: 400;
+  background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 400;
   box-shadow: var(--shadow); transition: box-shadow .15s, border-color .15s;
 }
 .choice > :is(svg, .avatar) + div .hc-select__control { padding-left: 41px; }
@@ -20,7 +20,7 @@
 .choice .hc-select__control input { border: none; box-shadow: none; height: auto; min-width: 1px; padding: 0; background: transparent; outline: none; }
 .hc-select__menu-portal .hc-select__menu, .choice .hc-select__menu, .date-popup {
   margin-block: 5px; color: var(--text); font: 400 14px/1.45 var(--font-body);
-  background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 .hc-select__menu-list { padding: 5px; overscroll-behavior: contain; }
@@ -78,7 +78,7 @@
 .month-calendar td > div { display: grid; place-items: center; position: relative; height: 35px; border-radius: 50%; cursor: pointer; font-size: 13px; }
 .month-calendar td > div:hover { background: var(--tint); color: var(--brand-strong); }
 .month-calendar [data-today]::after { content: ''; position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
-.month-calendar td > [data-selected], .month-grid button[aria-pressed=true] { background: var(--brand); color: white; font-weight: 600; }
+.month-calendar td > [data-selected], .month-grid button[aria-pressed=true] { background: var(--brand); color: var(--surface); font-weight: 600; }
 .month-calendar td > [data-disabled] { cursor: default; opacity: .4; }
 .month-calendar td > [data-outside-month] { opacity: .5; }
 .month-trigger { gap: 10px; }

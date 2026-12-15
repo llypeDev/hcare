@@ -12,7 +12,7 @@ const labels = {
 const tones: Record<keyof typeof labels, Appearance> = {
   waiting: 'warning', possible: 'danger', missing: 'danger', late: 'information',
 }
-type Alert = {
+export type Alert = {
   id: number, version: number, entry_id: number, kind: keyof typeof labels,
   professional: string, location: string, starts_at: string, ends_at: string,
   replacement: string | null,
@@ -78,12 +78,12 @@ function ReviewDialog({ item, close }: { item: Alert, close: (saved: boolean) =>
   </FormDialog>
 }
 
-export function AttendanceAlerts() {
+export function AttendanceAlerts({ pendingOnly = false }: { pendingOnly?: boolean }) {
   const canEdit = useCanEdit('ponto')
   const [selectedDay, setSelectedDay] = useState('')
   const date = selectedDay || today()
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(pendingOnly ? 'pending' : 'all')
   const [item, setItem] = useState<Alert | null>(null)
   const [saved, setSaved] = useState(false)
   const { rows, refresh, error } = useAlerts(date)

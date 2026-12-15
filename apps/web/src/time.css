@@ -18,7 +18,7 @@
 .attendance-alert p { margin-block: 4px; }
 .attendance-alert button { float: right; }
 .alert-filter { width: auto; }
-button.urgent-time { background: #fef3f2; color: var(--red); border-color: #fecdca; }
+button.urgent-time { background: var(--color-red-50); color: var(--red); border-color: var(--danger-border); }
 @container (max-width: 810px) {
   .attendance-alert { padding: 16px; grid-template-columns: minmax(0,1fr); gap: 10px; }
   .attendance-alert button, .alert-filter { width: 100%; }
@@ -43,7 +43,7 @@ button.urgent-time { background: #fef3f2; color: var(--red); border-color: #fecd
 .markings dt { font-size: 12px; color: var(--muted); }
 .markings dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .time-between button { min-height: 30px; font-size: 13px; padding: 4px 10px; }
-.pay-totals > div { border-radius: 12px; background: white; border: 1px solid var(--line); padding: 20px; box-shadow: var(--shadow); }
+.pay-totals > div { border-radius: 12px; background: var(--surface); border: 1px solid var(--line); padding: 20px; box-shadow: var(--shadow); }
 .pay-totals > div:first-child { color: var(--brand-strong); background: var(--tint); border-color: var(--color-brand-200); }
 .pay-totals strong { display: block; letter-spacing: -.03em; font: 600 clamp(20px, 2.25vw, 32px)/1.6 var(--display); }
 .pay-person summary { cursor: pointer; padding: 17px 24px; list-style: none; }

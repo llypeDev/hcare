@@ -3,10 +3,11 @@ import { UserMenu, roleLabels, useSession, type Module } from './auth'
 import type { CatalogKind } from './catalog'
 import { Brand, FormDialog, Icon, SearchField, matches, type IconName } from './ui'
 
-export type Page = 'integrations' | 'payrun' | 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'access' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
-type Section = 'Configurações' | 'Operação' | 'Gestão' | 'Cadastros'
-type Link = { page: Page, module: Module, title: string, short?: string, section: Section, icon: IconName }
+export type Page = 'home' | 'integrations' | 'payrun' | 'shifts' | 'week' | 'coverage' | 'time' | 'users' | 'access' | 'stock' | 'billing' | 'whatsapp' | CatalogKind
+type Section = 'Início' | 'Configurações' | 'Operação' | 'Gestão' | 'Cadastros'
+export type Link = { page: Page, module: Module | 'home', title: string, short?: string, section: Section, icon: IconName }
 export const navigation: Link[] = [
+  { page: 'home', module: 'home', title: 'Início', section: 'Início', icon: 'home' },
   { page: 'shifts', module: 'escala', title: 'Plantões de hoje', short: 'Hoje', section: 'Operação', icon: 'today' },
   { page: 'week', module: 'escala', title: 'Escala semanal', short: 'Semana', section: 'Operação', icon: 'week' },
   { page: 'coverage', module: 'coberturas', title: 'Coberturas', section: 'Operação', icon: 'repeat' },
@@ -23,7 +24,12 @@ export const navigation: Link[] = [
 ]
 
 const sectionIcons: Record<Section, IconName> = {
-  Operação: 'calendar', Gestão: 'layout', Cadastros: 'people', Configurações: 'settings',
+  Início: 'home', Operação: 'calendar', Gestão: 'layout', Cadastros: 'people', Configurações: 'settings',
+}
+
+const creationLabels: Partial<Record<Page, string>> = {
+  shifts: 'Novo plantão', professionals: 'Novo profissional', locations: 'Novo local',
+  users: 'Novo usuário', billing: 'Nova cobrança', stock: 'Novo material',
 }
 
 type NavigationProps = {
@@ -31,6 +37,7 @@ type NavigationProps = {
   links: Link[]
   navigate: (page: Page) => void
   openAlerts: () => void
+  create: (page: Page) => void
 }
 
 function ModuleSearch({ links, navigate }: Pick<NavigationProps, 'links' | 'navigate'>) {
@@ -74,7 +81,25 @@ function ModuleSearch({ links, navigate }: Pick<NavigationProps, 'links' | 'navi
   </>
 }
 
-export function Navigation({ current, links, navigate, openAlerts }: NavigationProps) {
+function QuickCreate({ links, create }: Pick<NavigationProps, 'links' | 'create'>) {
+  const user = useSession()?.user
+  const [open, setOpen] = useState(false)
+  const actions = links.filter(link => creationLabels[link.page] && link.module !== 'home' && user?.access[link.module] === 'write')
+  if (!actions.length) return null
+  return <>
+    <button className="header-action quick-create" aria-label="Criar" title="Criar" aria-haspopup="dialog"
+      onClick={() => setOpen(true)}><Icon name="plus" size={18} /></button>
+    {open && <FormDialog title="Criar" saving={false} onClose={() => setOpen(false)}>
+      <div className="module-results">
+        {actions.map(link => <button key={link.page} onClick={() => { setOpen(false); create(link.page) }}>
+          <Icon name={link.icon} size={17} />{creationLabels[link.page]}<Icon name="right" size={16} />
+        </button>)}
+      </div>
+    </FormDialog>}
+  </>
+}
+
+export function Navigation({ current, links, navigate, openAlerts, create }: NavigationProps) {
   const user = useSession()?.user
   const [scrolled, setScrolled] = useState(false)
   const header = useRef<HTMLElement>(null)
@@ -109,7 +134,8 @@ export function Navigation({ current, links, navigate, openAlerts }: NavigationP
           </button>)}
       </nav>}
       <div className="header-actions">
-        {links.length > 1 && <ModuleSearch links={links} navigate={navigate} />}
+        <QuickCreate links={links} create={create} />
+        {links.length > 2 && <ModuleSearch links={links} navigate={navigate} />}
         {settings && <button className="header-action" aria-label={settings.title} title="Configurações · Integrações"
           aria-current={current === settings ? 'page' : undefined} onClick={() => navigate(settings.page)}>
           <Icon name="settings" size={18} />

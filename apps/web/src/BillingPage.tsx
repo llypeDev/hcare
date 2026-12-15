@@ -79,15 +79,15 @@ function ChargeForm({ action, month, sandbox, close, done }: {
   </OperationForm>
 }
 
-export function BillingPage() {
+export function BillingPage({ create, pendingOnly }: { create?: boolean, pendingOnly?: boolean }) {
   const [month, setMonth] = useState(today().slice(0, 7))
   const [sandbox, setSandbox] = useState(false)
   const [selected, setSelected] = useState<Charge | null>(null)
   const { rows, error, refresh } = useReport<Charge>('/api/billing?month=' + month + '&sandbox=' + sandbox, 30)
   const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(pendingOnly ? 'overdue' : '')
   const [notice, setNotice] = useState('')
-  const [action, setAction] = useState<Action | null>(null)
+  const [action, setAction] = useState<Action | null>(create ? { type: 'new' } : null)
   const visible = rows?.filter(r => (!status || status === r.state || status === r.bank_status) &&
     matches(search, r.payer, r.location ?? '', r.description, r.id, r.invoice_number ?? '', r.bank_payment_id ?? ''))
   const sum = (state?: Charge['state']) => money((rows ?? []).reduce((s, r) =>

@@ -177,7 +177,7 @@ function Attendance({ worker }: { worker: boolean }) {
 
 export type TimeTab = 'time' | 'alerts' | 'presence' | 'payroll'
 
-export function TimePage({ worker, tab, setTab }: { worker: boolean, tab: TimeTab, setTab: (tab: TimeTab) => void }) {
+export function TimePage({ worker, tab, setTab, pendingOnly }: { worker: boolean, pendingOnly?: boolean, tab: TimeTab, setTab: (tab: TimeTab) => void }) {
   const canManage = useCanEdit('ponto')
   return <>
     <div className="heading">
@@ -193,6 +193,6 @@ export function TimePage({ worker, tab, setTab }: { worker: boolean, tab: TimeTa
         <button aria-pressed={tab === 'payroll'} onClick={() => setTab('payroll')}><Icon name="list" />Pré-folha</button>
       </div>}
     </div>
-    {tab === 'payroll' ? <Payroll /> : tab === 'presence' ? <Presence /> : tab === 'alerts' ? <AttendanceAlerts /> : <Attendance worker={worker} />}
+    {tab === 'payroll' ? <Payroll /> : tab === 'presence' ? <Presence /> : tab === 'alerts' ? <AttendanceAlerts pendingOnly={pendingOnly} /> : <Attendance worker={worker} />}
   </>
 }

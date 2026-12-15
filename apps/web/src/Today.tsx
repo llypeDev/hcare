@@ -7,7 +7,7 @@ import { ShiftForm, type EditableShift } from './ShiftForm'
 import { currentMonday, editableShift, type Booking } from './WeeklySchedule'
 import { Avatar, CreateButton, EmptyState, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, type Appearance, type IconName } from './ui'
 
-type Shift = {
+export type Shift = {
   id: number
   needs_coverage: boolean
   professional: string
@@ -17,8 +17,8 @@ type Shift = {
 }
 
 type Situation = 'active' | 'upcoming' | 'done'
-type Filter = 'all' | Situation
-const situations: Record<Situation, [string, Appearance]> = {
+export type Filter = 'all' | Situation
+export const situations: Record<Situation, [string, Appearance]> = {
   active: ['Em andamento', 'success'], upcoming: ['A iniciar', 'warning'], done: ['Encerrado', 'information'],
 }
 const filters: [Filter, string, IconName][] = [
@@ -36,7 +36,7 @@ function minutes(time: string) {
 }
 
 // Every result intersects today. Clip overnight shifts only for drawing the 24-hour bar.
-function interval(shift: Shift, today: string, now: number) {
+export function interval(shift: Shift, today: string, now: number) {
   const [startDay, startTime] = shift.starts_at.split(' ')
   const [endDay, endTime] = shift.ends_at.split(' ')
   const start = startDay === today ? minutes(startTime) : 0
@@ -54,14 +54,16 @@ function Moment({ value, today }: { value: string, today: string }) {
   return <span className="time">{time}{date !== today && <small> {date}</small>}</span>
 }
 
-export function Today({ openCoverage, openAlerts }: { openCoverage?: () => void, openAlerts?: () => void }) {
+export function Today({ openCoverage, openAlerts, create, initialFilter, initialSearch }: {
+  openCoverage?: () => void, openAlerts?: () => void, create?: boolean, initialFilter?: Filter, initialSearch?: string
+}) {
   const [shifts, setShifts] = useState<Shift[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [revision, setRevision] = useState(0)
-  const [editor, setEditor] = useState<'new' | EditableShift | null>(null)
+  const [editor, setEditor] = useState<'new' | EditableShift | null>(create ? 'new' : null)
   const [notice, setNotice] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<Filter>(initialFilter ?? 'all')
+  const [search, setSearch] = useState(initialSearch ?? '')
   const [timeline, setTimeline] = useState(false)
   const [probe, setProbe] = useState<number | null>(null)
   const [date, setDate] = useState(() => new Date())
@@ -131,7 +133,7 @@ export function Today({ openCoverage, openAlerts }: { openCoverage?: () => void,
   const coverage = probe === null ? 0 : visible.filter(row => row.start <= probe && row.end > probe).length
   const probeText = probeTime + ' · ' + coverage + (coverage === 1 ? ' plantão' : ' plantões')
   const reset = () => { setSearch(''); setFilter('all') }
-  const create = () => { setNotice(''); setEditError(false); setEditor('new') }
+  const createShift = () => { setNotice(''); setEditError(false); setEditor('new') }
   return <>
     <section className="heading">
       <div>
@@ -141,7 +143,7 @@ export function Today({ openCoverage, openAlerts }: { openCoverage?: () => void,
       <div className="actions">
         <Button size="md" color="secondary" iconLeading={RefreshCw01} aria-label="Atualizar"
           isDisabled={status === 'loading' || opening !== null} onPress={refresh}><span className="long-label">Atualizar</span></Button>
-        {canEdit && <CreateButton disabled={opening !== null} onPress={create}>Novo plantão</CreateButton>}
+        {canEdit && <CreateButton disabled={opening !== null} onPress={createShift}>Novo plantão</CreateButton>}
       </div>
     </section>
     {notice && <Message appearance="success" role="status">{notice}</Message>}
@@ -182,7 +184,7 @@ export function Today({ openCoverage, openAlerts }: { openCoverage?: () => void,
           </EmptyState>
         : shifts.length === 0 ? <EmptyState icon="calendar" title="Nenhum plantão previsto para hoje">
             {canEdit && <><p>Cadastre um plantão para vê-lo aqui e na escala semanal.</p>
-            <button onClick={create}><Icon name="plus" />Novo plantão</button></>}
+            <button onClick={createShift}><Icon name="plus" />Novo plantão</button></>}
           </EmptyState>
         : !visible.length ? <NoResults clear={reset} />
         : <div className={'table-scroll day-table' + (timeline ? ' timeline' : '')}>

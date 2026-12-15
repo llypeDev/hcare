@@ -1,0 +1,84 @@
+:root {
+  --surface: #fff;
+  --danger-border: #fecdca;
+  --info-border: #d2dfeb;
+  --warning-border: #f4dbb8;
+  --warning-hover: #fef0c7;
+}
+
+@media screen {
+  :root[data-theme=dark] {
+    color-scheme: dark;
+    --paper: #161614;
+    --surface: #1d1d1b;
+    --row-wash: #232321;
+    --lime-glow: #1c2410;
+    --card-shadow: 0 0 0 1px rgb(255 255 255 / 4%);
+    --shadow-lg: 0 10px 30px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 4%);
+    --color-bg-primary: var(--surface);
+    --color-bg-primary_alt: var(--surface);
+    --color-neutral-50: #232321;
+    --color-neutral-100: #262624;
+    --color-neutral-200: #2c2c2a;
+    --color-neutral-300: #383836;
+    --color-neutral-400: #8b8b86;
+    --color-neutral-500: #95958e;
+    --color-neutral-600: #9c9c98;
+    --color-neutral-700: #dededb;
+    --color-neutral-800: #ebebe9;
+    --color-neutral-900: #f2f2f0;
+    --color-neutral-950: #fff;
+    --color-brand-50: #1f2812;
+    --color-brand-100: #303e19;
+    --color-brand-200: #435629;
+    --color-brand-300: #759b3c;
+    --color-brand-400: #98d24b;
+    --color-brand-500: #b8f04a;
+    --color-brand-600: #f2f2f0;
+    --color-brand-700: #fff;
+    --color-brand-800: #cdef8a;
+    --color-brand-900: #edf9d6;
+    --color-green-50: #263114;
+    --color-green-500: #84cc16;
+    --color-green-700: #cdef8a;
+    --color-yellow-50: #372818;
+    --color-yellow-500: #e8964b;
+    --color-yellow-700: #f0a866;
+    --color-red-50: #391f1f;
+    --color-red-500: #e0715a;
+    --color-red-700: #f08a75;
+    --color-blue-50: #1c2733;
+    --color-blue-500: #a9bcc9;
+    --color-blue-700: #9cc0e3;
+    --danger-border: #60352d;
+    --info-border: #324456;
+    --warning-border: #584127;
+    --warning-hover: #49351b;
+  }
+  [data-theme=dark] .bg-brand-solid { color: var(--surface); }
+  [data-theme=dark] .bg-brand-solid [data-icon] { color: #41413f; }
+  [data-theme=dark] .avatar-magenta { background: #422432; color: #efb4ca; }
+  [data-theme=dark] .avatar-teal { background: #163531; color: #a0dbce; }
+  [data-theme=dark] .hub-symbol.whatsapp { background: #153328; color: #80cca7; }
+  [data-theme=dark] .hub-symbol.asaas { background: var(--color-blue-50); color: var(--color-blue-700); }
+  [data-theme=dark] .hub-symbol.places { background: var(--color-yellow-50); color: var(--color-yellow-700); }
+  [data-theme=dark] dialog::backdrop { background: rgb(0 0 0 / 58%); }
+}
+
+.theme-picker { display: flex; gap: 2px; padding: 3px; background: var(--soft); border-radius: 12px; }
+.theme-picker button {
+  padding: 6px 8px;
+  border: 0;
+  min-height: 32px;
+  flex: 1;
+  font-size: 13px;
+  background: transparent;
+  color: var(--muted);
+  gap: 6px;
+}
+.theme-picker button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--card-shadow); }
+.login .theme-picker { position: absolute; right: 24px; top: 36px; background: var(--color-neutral-100); }
+.login .theme-picker button span { display: none; }
+@media (max-width: 639px) {
+  .login .theme-picker { position: static; order: 1; }
+}

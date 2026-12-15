@@ -4,14 +4,14 @@ import {
   ChevronDown, ChevronLeft, ChevronRight, Clock, Copy01, Cube01, DotsVertical, Download01, Edit03, Home03,
   Hourglass01, InfoCircle, Key01, List, Lock01, LogOut01, MarkerPin01, Menu01, MessageChatCircle,
   Package, Plus, RefreshCw01, Repeat01, SearchLg, ShieldTick, Trash01, User01, UserCircle, Users01,
-  Bell01, Wallet01, X, LayoutLeft, FileCheck02, Settings01,
+  Sun, Moon01, Monitor01, BarChart01, Bell01, Wallet01, X, LayoutLeft, FileCheck02, Settings01,
 } from '@untitledui/icons'
 import { Button } from '@/components/base/buttons/button'
 import { BadgeWithDot } from '@/components/base/badges/badges'
 import { Input } from '@/components/base/input/input'
 
 const icons = {
-  bell: Bell01, user: User01, users: UserCircle, lock: Lock01, logout: LogOut01, key: Key01,
+  light: Sun, dark: Moon01, system: Monitor01, chart: BarChart01, bell: Bell01, user: User01, users: UserCircle, lock: Lock01, logout: LogOut01, key: Key01,
   arrow: ArrowRight, down: ChevronDown, close: X, search: SearchLg, menu: Menu01, shield: ShieldTick, list: List,
   calendar: Calendar, today: CalendarCheck01, week: CalendarDate, people: Users01, location: MarkerPin01,
   plus: Plus, refresh: RefreshCw01, left: ChevronLeft, right: ChevronRight, success: CheckCircle,

@@ -20,7 +20,7 @@ export type Booking = {
   ends_at: string | null
 }
 
-function moveDate(day: string, offset: number) {
+export function moveDate(day: string, offset: number) {
   const date = new Date(day + 'T12:00:00Z')
   date.setUTCDate(date.getUTCDate() + offset)
   return date.toISOString().slice(0, 10)

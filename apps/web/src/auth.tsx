@@ -48,6 +48,25 @@ window.fetch = async (input, init) => {
   return response
 }
 
+const themes = { light: 'Claro', dark: 'Escuro', system: 'Sistema' } as const
+type Theme = keyof typeof themes
+
+function ThemePicker() {
+  const [theme, setTheme] = useState(document.documentElement.dataset.preference)
+  function choose(next: Theme) {
+    document.documentElement.dataset.preference = next
+    setTheme(next)
+    try { localStorage.setItem('homecare-theme', next) } catch { /* Private browsing may disable storage. */ }
+  }
+  return <div className="theme-picker" role="group" aria-label="Tema">
+    {(Object.keys(themes) as Theme[]).map(key =>
+      <button type="button" key={key} aria-pressed={theme === key} onClick={() => choose(key)}
+        aria-label={themes[key]} title={themes[key]}>
+        <Icon name={key} size={16} /><span>{themes[key]}</span>
+      </button>)}
+  </div>
+}
+
 function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, onLogin: (user: User) => void }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -69,6 +88,7 @@ function Login({ ended, onLogin, retry }: { ended: boolean, retry?: () => void, 
   }
   return <main className="login">
     <Brand />
+    <ThemePicker />
     <div className="login-content">
       <form onSubmit={submit} autoCapitalize="none">
         <div>
@@ -204,7 +224,10 @@ export function UserMenu() {
         <Avatar name={user.name} />
       </button>
       {open && <div className="profile-options card">
-        <p>{user.name}<small>{roleLabels[user.role]}</small></p>
+        <div className="profile-identity"><Avatar name={user.name} />
+          <div>{user.name}<small>Homecare</small></div><span className="badge">{roleLabels[user.role]}</span>
+        </div>
+        <div className="profile-theme"><strong>Tema</strong><ThemePicker /></div>
         <button className="subtle" onClick={() => {
           setChanged(false); setOpen(false); trigger.current?.focus(); setChanging(true)
         }}><Icon name="key" />Alterar senha</button>

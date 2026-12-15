@@ -10,7 +10,7 @@ import { Avatar, EmptyState, FormDialog, Icon, Loading, Message, NoResults, Sear
 
 const LocationMap = lazy(() => import('./LocationMap'))
 
-export function CatalogPage({ kind }: { kind: CatalogKind }) {
+export function CatalogPage({ kind, create }: { kind: CatalogKind, create?: boolean }) {
   const isProfessional = kind === 'professionals'
   const canEdit = useCanEdit(isProfessional ? 'profissionais' : 'locais')
   const [entries, setEntries] = useState<Entry[]>([])
@@ -21,7 +21,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<Entry | null>(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(create ?? false)
   const [search, setSearch] = useState('')
   const [preferred, setAlternate] = useState(true)
   const [services, setServices] = useState(offline)

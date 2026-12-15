@@ -29,16 +29,17 @@ export function duration(seconds: number) {
 
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 
-export function useReport<T>(url: string, refreshSeconds?: number) {
+export function useReport<T>(url: string | null, refreshSeconds?: number) {
   const [data, setData] = useState<{ url: string, rows: T[] } | null>(null)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
   const refresh = () => { setData(null); setRevision(n => n + 1) }
   useEffect(() => {
+    if (!url) return
     const controller = new AbortController()
     let timer: number
     setError(false)
-    async function load() {
+    async function load(url: string) {
       try {
         const response = await fetch(url, { signal: controller.signal })
         if (!response.ok) throw new Error()
@@ -46,10 +47,10 @@ export function useReport<T>(url: string, refreshSeconds?: number) {
         if (!controller.signal.aborted) { setData({ url, rows }); setError(false) }
       } catch { if (!controller.signal.aborted) setError(true) }
       finally {
-        if (refreshSeconds && !controller.signal.aborted) timer = window.setTimeout(load, refreshSeconds * 1000)
+        if (refreshSeconds && !controller.signal.aborted) timer = window.setTimeout(() => load(url), refreshSeconds * 1000)
       }
     }
-    void load()
+    void load(url)
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [url, revision, refreshSeconds])
   return { rows: !error && data?.url === url ? data.rows : null, error, refresh }

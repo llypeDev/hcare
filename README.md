@@ -4,9 +4,13 @@ MVP de escala, confirmação pelo WhatsApp, coberturas, registro de jornada, pr�
 
 ## Painel
 
-[Login](docs/previas/login.png) · [Plantões de hoje](docs/previas/hoje.png) · [Escala semanal](docs/previas/semana.png) · [Painel no celular](docs/previas/celular.png)
+[Início](docs/previas/inicio.png) · [Tema escuro](docs/previas/inicio-escuro.png) · [Início no celular](docs/previas/inicio-celular.png) · [Login](docs/previas/login.png) · [Plantões de hoje](docs/previas/hoje.png) · [Escala semanal](docs/previas/semana.png) · [Painel no celular](docs/previas/celular.png)
 
-No topo, escolha a seção e depois o módulo. A lupa abre a busca de módulos (Ctrl + K ou ⌘ + K), a engrenagem abre Integrações e o sino mostra os alertas de ponto. Use o avatar para alterar a senha ou sair. Cada perfil vê apenas os módulos que pode acessar. As capturas usam dados fictícios.
+A aba **Início** mostra as pendências disponíveis para o seu perfil. Abra uma delas para conferir a lista correspondente. O gráfico semanal conta cada plantão nos dias em que ele ocupa a escala. O total da semana conta cada plantão uma única vez. Profissionais continuam entrando diretamente em **Meu ponto**.
+
+Escolha **Claro**, **Escuro** ou **Sistema** no login ou no menu do avatar. O navegador guarda a escolha neste dispositivo. A opção Sistema acompanha as mudanças de aparência do dispositivo.
+
+No topo, escolha a seção e depois o módulo. O botão **+** abre os formulários de criação disponíveis para o seu perfil. A lupa abre a busca de módulos (Ctrl + K ou ⌘ + K), a engrenagem abre Integrações e o sino mostra os alertas de ponto. Use o avatar para alterar a senha ou sair. Cada perfil vê apenas os módulos que pode acessar. As capturas usam dados fictícios.
 
 ## Central de Integrações
 

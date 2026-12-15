@@ -5,6 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/homecare.svg" />
     <meta name="theme-color" content="#e4f6bf" />
+    <script>
+      // Apply the saved preference before the first paint, including on the login screen.
+      const root = document.documentElement
+      const systemDark = matchMedia('(prefers-color-scheme: dark)')
+      function resolveTheme() {
+        const dark = root.dataset.preference === 'dark' || (root.dataset.preference === 'system' && systemDark.matches)
+        root.dataset.theme = dark ? 'dark' : 'light'
+        document.querySelector('meta[name=theme-color]').content = dark ? '#1c2410' : '#e4f6bf'
+      }
+      root.dataset.preference = 'system'
+      try { root.dataset.preference = localStorage.getItem('homecare-theme') || 'system' } catch {}
+      resolveTheme()
+      systemDark.addEventListener('change', resolveTheme)
+      new MutationObserver(resolveTheme).observe(root, { attributes: true, attributeFilter: ['data-preference'] })
+    </script>
     <title>Homecare · Gestão de escalas</title>
   </head>
   <body>

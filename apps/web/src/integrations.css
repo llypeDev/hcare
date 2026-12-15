@@ -27,7 +27,7 @@
 .hub-key p, .hub-event p, .hub-card p, .hub-form p { color: var(--muted); }
 .hub-key p { font-size: 13px; margin-top: 2px; }
 .hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.hub-card, .hub-log { border-radius: 16px; background: white; box-shadow: var(--card-shadow); overflow: hidden; }
+.hub-card, .hub-log { border-radius: 16px; background: var(--surface); box-shadow: var(--card-shadow); overflow: hidden; }
 .hub-card { display: flex; flex-direction: column; gap: 14px; padding-top: 22px; }
 .hub-card > :not(footer) { margin-inline: 22px; }
 .hub-card h2, .hub-log h2 { font-size: 15px; }

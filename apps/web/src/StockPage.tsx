@@ -6,7 +6,7 @@ import { today, useReport } from './time'
 import { EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, CreateButton, ExportButton } from './ui'
 
 const units = { un: 'Unidade', cx: 'Caixa', pct: 'Pacote', par: 'Par', rolo: 'Rolo', frasco: 'Frasco', kit: 'Kit' }
-type Item = {
+export type Item = {
   id: number, name: string, unit: keyof typeof units, minimum: number, balance: number,
   revision: number, created_by: string, created_at: string,
 }
@@ -90,12 +90,12 @@ function StockForm({ action, close, done }: { action: Action, close: () => void,
   </OperationForm>
 }
 
-export function StockPage() {
+export function StockPage({ create, pendingOnly }: { create?: boolean, pendingOnly?: boolean }) {
   const { rows, error, refresh } = useReport<Item>('/api/stock', 45)
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(pendingOnly ? 'low' : '')
   const [notice, setNotice] = useState('')
-  const [action, setAction] = useState<Action | null>(null)
+  const [action, setAction] = useState<Action | null>(create ? { type: 'new' } : null)
   function clear() { setSearch(''); setFilter('') }
   function open(next: Action) { setNotice(''); setAction(next) }
   function close() { setAction(null); refresh() }
