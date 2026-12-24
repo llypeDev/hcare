@@ -485,3 +485,86 @@ async fn access_by_module(pool: PgPool) {
     assert_eq!(promoted["custom"], false);
     assert_eq!(promoted["access"]["escala"], "write");
 }
+
+/// Managing users is not a way into the other modules: nobody creates, changes or
+/// takes over an account that reaches more than they do.
+#[sqlx::test]
+async fn access_ceiling(pool: PgPool) {
+    for (login, role) in [("coord", "coordenacao"), ("gestora", "dp"), ("colega", "dp")] {
+        auth::test_user(&pool, login, role, "senha-de-teste-1").await;
+    }
+    let coord = session(&sign_in(&pool, "coord", "senha-de-teste-1").await);
+    let manager = session(&sign_in(&pool, "gestora", "senha-de-teste-1").await);
+    let accounts = body(call(&pool, "GET", "/api/users", &coord, None).await).await;
+    let user = |login: &str| {
+        let account = accounts.as_array().unwrap().iter().find(|a| a["login"] == login).unwrap();
+        format!("/api/users/{}", account["id"])
+    };
+    let (boss, own, peer) = (user("coord"), user("gestora"), user("colega"));
+    let access = |uri: &str| format!("{uri}/access");
+    let put = async |uri: &str, who: &str, value: Value| call(&pool, "PUT", uri, who, Some(value)).await.status();
+    let post = async |who: &str, login: &str, role: &str| {
+        let new = json!({"login":login,"name":"Nova","role":role,"password":"senha-de-teste-2"});
+        call(&pool, "POST", "/api/users", who, Some(new)).await.status()
+    };
+    let (allowed, refused) = (StatusCode::OK, StatusCode::FORBIDDEN);
+
+    // Coordination delegates the management of users to someone of the DP.
+    assert_eq!(put(&access(&own), &coord, json!({"access":{"usuarios":"write"}})).await, allowed);
+
+    // A new or promoted coordination account would open every module.
+    assert_eq!(post(&manager, "nova", "coordenacao").await, refused);
+    assert_eq!(put(&peer, &manager, json!({"name":"Colega","role":"coordenacao","active":true})).await, refused);
+    // So would the password of an existing one. Blocking or demoting it is refused too.
+    for change in [
+        json!({"name":"Coord","role":"coordenacao","active":true,"password":"senha-de-teste-9"}),
+        json!({"name":"Coord","role":"coordenacao","active":false}),
+        json!({"name":"Coord","role":"dp","active":true}),
+    ] {
+        assert_eq!(put(&boss, &manager, change).await, refused);
+    }
+    assert_eq!(put(&access(&boss), &manager, json!({"access":{"folha":"none"}})).await, refused);
+    assert_eq!(sign_in(&pool, "coord", "senha-de-teste-1").await.status(), allowed);
+    // Levels the manager does not have cannot be granted, not even one step above.
+    for grant in [json!({"integracoes":"write"}), json!({"folha":"write"})] {
+        assert_eq!(put(&access(&peer), &manager, json!({"access":grant})).await, refused);
+    }
+
+    // Up to the manager's own level, everything keeps working.
+    assert_eq!(put(&own, &manager, json!({"name":"Gestora","role":"dp","active":true})).await, allowed);
+    assert_eq!(post(&manager, "nova", "dp").await, StatusCode::CREATED);
+    assert_eq!(put(&access(&peer), &manager, json!({"access":{"usuarios":"write","folha":"none"}})).await, allowed);
+    let reset = json!({"name":"Colega","role":"dp","active":true,"password":"senha-de-teste-3"});
+    assert_eq!(put(&peer, &manager, reset.clone()).await, allowed);
+    // An account that receives more than the manager has leaves their reach.
+    assert_eq!(put(&access(&peer), &coord, json!({"access":{"estoque":"write"}})).await, allowed);
+    assert_eq!(put(&peer, &manager, reset).await, refused);
+    assert_eq!(put(&access(&peer), &manager, json!({"access":null})).await, refused);
+
+    // Workers reach no module, so managing users alone is enough for their accounts.
+    let only_users = json!({"access":{"escala":"none","coberturas":"none","ponto":"none","folha":"none",
+        "profissionais":"none","locais":"none","usuarios":"write"}});
+    assert_eq!(put(&access(&own), &coord, only_users).await, allowed);
+    assert_eq!(post(&manager, "outra", "dp").await, refused);
+    let ana = call(&pool, "POST", "/api/catalog/professionals", &coord, Some(json!({"name":"Ana"}))).await;
+    assert_eq!(ana.status(), StatusCode::CREATED);
+    let ana = json!({"login":"ana","name":"Ana","role":"profissional","professional_id":body(ana).await["id"],
+        "active":true,"password":"senha-de-teste-4"});
+    let created = call(&pool, "POST", "/api/users", &manager, Some(ana.clone())).await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let worker = format!("/api/users/{}", body(created).await["id"]);
+    assert_eq!(put(&worker, &manager, ana).await, allowed);
+
+    // The limit is the effective access, not the profile: it also binds a restricted coordination.
+    assert_eq!(post(&coord, "restrita", "coordenacao").await, StatusCode::CREATED);
+    let restricted = session(&sign_in(&pool, "restrita", "senha-de-teste-2").await);
+    let id = &body(call(&pool, "GET", "/api/auth/me", &restricted, None).await).await["id"];
+    let account = format!("/api/users/{id}");
+    assert_eq!(put(&access(&account), &coord, json!({"access":{"folha":"none"}})).await, allowed);
+    assert_eq!(post(&restricted, "outra", "coordenacao").await, refused);
+    let takeover = json!({"name":"Coord","role":"coordenacao","active":true,"password":"senha-de-teste-9"});
+    assert_eq!(put(&boss, &restricted, takeover).await, refused);
+    // Even the DP default reads the payroll, which this user does not reach.
+    assert_eq!(post(&restricted, "outra", "dp").await, refused);
+    assert_eq!(put(&account, &restricted, json!({"name":"Restrita","role":"coordenacao","active":true})).await, allowed);
+}

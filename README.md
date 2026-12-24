@@ -216,6 +216,8 @@ A tabela mostra o acesso padrão de cada perfil. Em **Cadastros → Acessos**, q
 - A API aplica a regra a cada chamada, então a mudança vale na hora. O menu da pessoa se ajusta quando ela recarrega a página.
 - Quem tem Escala, Coberturas ou Ponto sem a área de Profissionais ou de Locais continua vendo os nomes nas listas, sem telefone, endereço nem posição no mapa.
 - Ninguém altera o próprio acesso. Trocar o perfil de um usuário devolve o acesso dele ao padrão do novo perfil.
+- Cada pessoa gerencia apenas usuários com acesso igual ou menor que o seu, área por área, e só libera níveis que ela mesma tem. Quem tem somente **Usuários e acessos** cuida dos logins de profissionais.
+- Mantenha ao menos uma pessoa com **Edição** em todas as áreas. Sem ela, o painel não consegue liberar a área que falta: repita `set-user` no servidor com um login de coordenação para devolver o acesso completo.
 - Logins de profissionais continuam restritos ao próprio ponto.
 
 Repetir `set-user` com um login existente troca a senha e o perfil, volta o acesso ao padrão do perfil, desbloqueia o usuário e encerra as sessões dele. Cinco senhas erradas seguidas bloqueiam o login por 15 minutos. A sessão dura 12 horas.

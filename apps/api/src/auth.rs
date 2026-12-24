@@ -90,6 +90,16 @@ impl CurrentUser {
     pub fn best(&self, modules: &[&str]) -> Level {
         modules.iter().map(|module| self.level(module)).max().unwrap_or(Level::None)
     }
+
+    /// Nobody manages an account that reaches more than they do, nor grants a level
+    /// above their own. Otherwise managing users would open every other module.
+    fn manages(&self, access: &Access) -> Result<(), Error> {
+        if access.iter().all(|(module, level)| *level <= self.level(module)) {
+            Ok(())
+        } else {
+            Err(ABOVE_OWN)
+        }
+    }
 }
 
 fn db(error: sqlx::Error) -> Error {
@@ -289,6 +299,11 @@ const READ_ONLY: Error = (
 
 const NO_ACCESS: Error = (StatusCode::FORBIDDEN, "Você não tem acesso a esta área.");
 
+const ABOVE_OWN: Error = (
+    StatusCode::FORBIDDEN,
+    "Você só pode gerenciar usuários com acesso igual ou menor que o seu.",
+);
+
 fn reads(request: &Request) -> bool {
     request.method() == Method::GET || request.method() == Method::HEAD
 }
@@ -436,6 +451,7 @@ pub struct NewAccount {
 
 pub async fn create_user(
     State(pool): State<PgPool>,
+    Extension(me): Extension<CurrentUser>,
     Json(input): Json<NewAccount>,
 ) -> Result<(StatusCode, Json<Account>), Error> {
     let login = input.login.trim().to_lowercase();
@@ -447,6 +463,7 @@ pub async fn create_user(
         ));
     }
     let name = check_profile(&input.name, &input.role, input.professional_id)?;
+    me.manages(&default_access(&input.role))?;
     check_password(&input.password)?;
     let hash = hashed(input.password).await?;
     let account: Account = sqlx::query_as(&format!(
@@ -499,14 +516,18 @@ pub async fn update_user(
         None => None,
     };
     let mut tx = pool.begin().await.map_err(db)?;
-    let previous: (String, Option<i32>) = sqlx::query_as(
-        "SELECT role, professional_id FROM users WHERE id=$1 FOR UPDATE",
+    let previous: (String, Option<i32>, Option<String>) = sqlx::query_as(
+        "SELECT role, professional_id, access::text FROM users WHERE id=$1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?
     .ok_or((StatusCode::NOT_FOUND, "Usuário não encontrado."))?;
+    me.manages(&effective_access(&previous.0, previous.2.as_deref()))?;
+    if previous.0 != input.role {
+        me.manages(&default_access(&input.role))?;
+    }
     let changed_access = previous.0 != input.role || previous.1 != input.professional_id;
     if previous.1.is_some() && previous.1 != input.professional_id && hash.is_none() {
         return Err((StatusCode::UNPROCESSABLE_ENTITY,
@@ -569,17 +590,20 @@ pub async fn set_access(
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Confira os níveis de acesso."));
     }
     let mut tx = pool.begin().await.map_err(db)?;
-    let role: String = sqlx::query_scalar("SELECT role FROM users WHERE id=$1 FOR UPDATE")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db)?
-        .ok_or((StatusCode::NOT_FOUND, "Usuário não encontrado."))?;
+    let (role, current): (String, Option<String>) =
+        sqlx::query_as("SELECT role, access::text FROM users WHERE id=$1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db)?
+            .ok_or((StatusCode::NOT_FOUND, "Usuário não encontrado."))?;
     if role == WORKER {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Profissionais acessam apenas o próprio ponto."));
     }
+    me.manages(&effective_access(&role, current.as_deref()))?;
     let mut access = default_access(&role);
     access.extend(custom);
+    me.manages(&access)?;
     // Equal to the profile defaults: nothing custom is kept.
     let stored = (access != default_access(&role))
         .then(|| serde_json::to_string(&access).unwrap_or_default());

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { modules, roleLabels, useSession, type Access, type Level, type Role } from './auth'
+import { defaultAccess, modules, roleLabels, useManages, useSession, type Access, type Level, type Role } from './auth'
 import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches } from './ui'
 import './access.css'
 
@@ -11,17 +11,13 @@ const levels: { level: Level, label: string }[] = [
 const marks: Record<Level, string> = { none: 'Sem acesso', read: 'Consulta', write: 'Edição' }
 const short = (m: typeof modules[number]) => 'short' in m ? m.short : m.title
 
-/** Same defaults as the API: coordination edits everything and DP reads the operation. */
-function defaults(role: Role) {
-  return Object.fromEntries(modules.map(m =>
-    [m.id, role === 'coordenacao' ? 'write' : role === 'dp' && m.readable ? 'read' : 'none'])) as Access
-}
-
 function AccessForm({ account, onClose, onSaved }: { account: Account, onClose: () => void, onSaved: (account: Account) => void }) {
   const [access, setAccess] = useState(account.access)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const standard = defaults(account.role)
+  const manages = useManages()
+  const standard = defaultAccess(account.role)
+  const full = defaultAccess('coordenacao')
   const custom = modules.some(m => access[m.id] !== standard[m.id])
   async function save() {
     if (saving) return
@@ -41,9 +37,8 @@ function AccessForm({ account, onClose, onSaved }: { account: Account, onClose: 
       <div className="summary-box access-summary">
         <span>Perfil <strong>{roleLabels[account.role]}</strong> · {custom ? 'acesso personalizado' : 'acesso padrão do perfil'}</span>
         <span className="access-shortcuts">
-          <button type="button" className="subtle" disabled={saving || !custom} onClick={() => setAccess(standard)}>Padrão do perfil</button>
-          <button type="button" className="subtle" disabled={saving}
-            onClick={() => setAccess(Object.fromEntries(modules.map(m => [m.id, 'write'])) as Access)}>Liberar tudo</button>
+          <button type="button" className="subtle" disabled={saving || !custom || !manages(standard)} onClick={() => setAccess(standard)}>Padrão do perfil</button>
+          <button type="button" className="subtle" disabled={saving || !manages(full)} onClick={() => setAccess(full)}>Liberar tudo</button>
         </span>
       </div>
       <ul className="access-list">
@@ -51,12 +46,13 @@ function AccessForm({ account, onClose, onSaved }: { account: Account, onClose: 
           <span><span id={'access-' + m.id}>{m.title}</span><small>{m.hint}</small></span>
           <span className="level-picker" role="group" aria-labelledby={'access-' + m.id}>
             {levels.filter(({ level }) => m.readable || level !== 'read').map(({ level, label }) =>
-              <button type="button" key={level} className={level} disabled={saving} aria-pressed={access[m.id] === level}
+              <button type="button" key={level} className={level} aria-pressed={access[m.id] === level}
+                disabled={saving || !manages({ ...access, [m.id]: level })}
                 onClick={() => setAccess({ ...access, [m.id]: level })}>{label}</button>)}
           </span>
         </li>)}
       </ul>
-      <small>Em Consulta a pessoa vê a tela sem os botões de alteração. Faturamento, Estoque, WhatsApp, Usuários e Integrações não têm modo de consulta.</small>
+      <small>Em Consulta a pessoa vê a tela sem os botões de alteração. Faturamento, Estoque, WhatsApp, Usuários e Integrações não têm modo de consulta.{!manages(full) && ' Você só pode liberar níveis iguais ou menores que os seus.'}</small>
       {error && <Message appearance="danger" role="alert">{error}</Message>}
       <div className="actions dialog-footer">
         <button type="button" className="subtle" disabled={saving} onClick={onClose}>Cancelar</button>
@@ -69,6 +65,7 @@ function AccessForm({ account, onClose, onSaved }: { account: Account, onClose: 
 /** Who reaches each area of the panel. Shown to who manages users. */
 export function AccessPage() {
   const me = useSession()?.user
+  const manages = useManages()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -124,7 +121,8 @@ export function AccessPage() {
             {modules.map(m => <td key={m.id} data-label={m.title}>
               <span className={'level ' + account.access[m.id]}>{marks[account.access[m.id]]}</span></td>)}
             <td className="cell-action">{account.id === me?.id
-              ? <Lozenge title="Outra pessoa com acesso a Usuários precisa alterar o seu.">Seu acesso</Lozenge>
+              ? <Lozenge title="Só outra pessoa, com acesso igual ou maior, pode alterar o seu.">Seu acesso</Lozenge>
+              : !manages(account.access) ? <Lozenge title="Só quem tem acesso igual ou maior pode alterar.">Acesso maior</Lozenge>
               : <button className="subtle edit" aria-label={'Alterar acessos de ' + account.name}
                   onClick={() => { setNotice(''); setEditing(account) }}><Icon name="edit" /><span>Alterar</span></button>}</td>
           </tr>)}</tbody></table></div>}
