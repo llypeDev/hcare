@@ -1,14 +1,16 @@
 import { Choice } from './Choice'
 import { useEffect, useState, type FormEvent } from 'react'
-import { roleLabels, useSession, type Role } from './auth'
+import { defaultAccess, roleLabels, useManages, useSession, type Access, type Role } from './auth'
 import { loadCatalog, type Entry } from './catalog'
 import { Avatar, EmptyState, FormDialog, Icon, Loading, Lozenge, Message, NoResults, SearchField, matches, CreateButton } from './ui'
 
-type Account = { id: number, login: string, name: string, role: Role, active: boolean, locked: boolean, professional_id: number | null }
+type Account = { id: number, login: string, name: string, role: Role, active: boolean, locked: boolean, professional_id: number | null, access: Access }
 
 /** User management, shown only to the coordination profile. The API enforces the same rule. */
 export function UsersPage({ create }: { create?: boolean }) {
   const me = useSession()?.user
+  const manages = useManages()
+  const firstRole = manages(defaultAccess('dp')) ? 'dp' : 'profissional'
   const [accounts, setAccounts] = useState<Account[]>([])
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -19,12 +21,12 @@ export function UsersPage({ create }: { create?: boolean }) {
   const [editing, setEditing] = useState<Account | null>(null)
   const [open, setOpen] = useState(create ?? false)
   const [search, setSearch] = useState('')
-  const [role, setRole] = useState<Role>('dp')
+  const [role, setRole] = useState<Role>(firstRole)
   const [people, setPeople] = useState<Entry[] | null>(null)
   const visible = accounts.filter(account => matches(search, account.name, account.login, roleLabels[account.role]))
 
   function showForm(account: Account | null) {
-    setRole(account?.role ?? 'dp')
+    setRole(account?.role ?? firstRole)
     setEditing(account)
     setError('')
     setNotice('')
@@ -71,7 +73,7 @@ export function UsersPage({ create }: { create?: boolean }) {
         }),
       })
       if (!response.ok) {
-        setError([404, 409, 422].includes(response.status) ? await response.text() : 'Não foi possível salvar o usuário. Tente novamente.')
+        setError([403, 404, 409, 422].includes(response.status) ? await response.text() : 'Não foi possível salvar o usuário. Tente novamente.')
         return
       }
       const account: Account = await response.json()
@@ -84,6 +86,7 @@ export function UsersPage({ create }: { create?: boolean }) {
   }
 
   const own = editing?.id === me?.id
+  const offers = (role: Role) => role === editing?.role || manages(defaultAccess(role))
   return <>
     <section className="heading">
       <div>
@@ -102,10 +105,11 @@ export function UsersPage({ create }: { create?: boolean }) {
         <label><span>Nome <b className="required" aria-hidden="true">*</b></span>
           <input name="name" required defaultValue={editing?.name} disabled={saving} /></label>
         <label>Perfil<Choice name="role" value={role} onChange={v => setRole(v as Role)} disabled={saving || own}>
-          <option value="coordenacao">Coordenação: consulta e altera</option>
-          <option value="dp">DP: somente consulta</option>
+          {offers('coordenacao') && <option value="coordenacao">Coordenação: consulta e altera</option>}
+          {offers('dp') && <option value="dp">DP: somente consulta</option>}
           <option value="profissional">Profissional: meu ponto</option>
-        </Choice></label>
+        </Choice>
+          {!own && !offers('coordenacao') && <small>Só aparecem os perfis com acesso igual ou menor que o seu.</small>}</label>
         {role === 'profissional' && <label>Profissional vinculado
           <Choice key={people ? 'ready' : 'loading'} required icon="user" name="professional_id" defaultValue={editing?.professional_id ?? ''} disabled={saving}>
             <option value="" disabled>{!people ? 'Carregando…' : people.length ? 'Selecionar profissional' : 'Cadastre um profissional primeiro'}</option>
@@ -145,8 +149,10 @@ export function UsersPage({ create }: { create?: boolean }) {
             <td>{!account.active ? <Lozenge>Inativo</Lozenge>
               : account.locked ? <Lozenge appearance="warning" title="Bloqueado por senhas erradas. Libera sozinho em até 15 minutos, ou ao definir uma nova senha.">Bloqueado</Lozenge>
               : <Lozenge appearance="success">Ativo</Lozenge>}</td>
-            <td className="cell-action"><button className="subtle edit" disabled={saving} aria-label={'Editar usuário ' + account.login}
-              onClick={() => showForm(account)}><Icon name="edit" /><span>Editar</span></button></td>
+            <td className="cell-action">{manages(account.access)
+              ? <button className="subtle edit" disabled={saving} aria-label={'Editar usuário ' + account.login}
+                  onClick={() => showForm(account)}><Icon name="edit" /><span>Editar</span></button>
+              : <Lozenge title="Só quem tem acesso igual ou maior pode alterar este usuário.">Acesso maior</Lozenge>}</td>
           </tr>)}</tbody></table></div>}
     </section>
   </>

@@ -39,6 +39,20 @@ export function useCanEdit(module: Module) {
   return useAccess(module) === 'write'
 }
 
+/** Same defaults as the API: coordination edits everything and DP reads the operation. */
+export function defaultAccess(role: Role) {
+  return Object.fromEntries(modules.map(m =>
+    [m.id, role === 'coordenacao' ? 'write' : role === 'dp' && m.readable ? 'read' : 'none'])) as Access
+}
+
+const ranks: Level[] = ['none', 'read', 'write']
+
+/** Tells whether an access stays within the signed-in user's own. The API refuses to manage or grant more. */
+export function useManages() {
+  const own = useSession()?.user.access
+  return (access: Access) => modules.every(({ id }) => ranks.indexOf(access[id]) <= ranks.indexOf(own?.[id] ?? 'none'))
+}
+
 // Any API call answered with 401 means the session ended: go back to the login screen.
 const nativeFetch = window.fetch.bind(window)
 window.fetch = async (input, init) => {
