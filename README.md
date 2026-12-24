@@ -220,7 +220,15 @@ A tabela mostra o acesso padrão de cada perfil. Em **Cadastros → Acessos**, q
 - Mantenha ao menos uma pessoa com **Edição** em todas as áreas. Sem ela, o painel não consegue liberar a área que falta: repita `set-user` no servidor com um login de coordenação para devolver o acesso completo.
 - Logins de profissionais continuam restritos ao próprio ponto.
 
-Repetir `set-user` com um login existente troca a senha e o perfil, volta o acesso ao padrão do perfil, desbloqueia o usuário e encerra as sessões dele. Cinco senhas erradas seguidas bloqueiam o login por 15 minutos. A sessão dura 12 horas.
+Repetir `set-user` com um login existente troca a senha e o perfil, volta o acesso ao padrão do perfil, desbloqueia o usuário e encerra as sessões dele. A sessão dura 12 horas.
+
+As senhas erradas são contadas por endereço de internet, em janelas de 15 minutos:
+
+- **Cinco no mesmo login** bloqueiam novas tentativas nele, só a partir daquele endereço. Quem está em outra rede continua entrando.
+- **Trinta somando todos os logins** bloqueiam qualquer tentativa daquele endereço até o fim da janela. Um escritório ou uma operadora de celular costuma dividir o mesmo endereço entre várias pessoas.
+- **Cinquenta no mesmo login, vindas de vários endereços,** bloqueiam a conta para todos. Ela aparece como **Bloqueado** em **Usuários**.
+
+Definir uma nova senha libera o login na hora. A resposta não revela se um login existe.
 
 Abra [Plantões de hoje](http://127.0.0.1:5173). O Vite encaminha as chamadas em `/api` para a porta 3001. Se alterar `API_ADDR`, ajuste também o destino em `apps/web/vite.config.ts`.
 
@@ -274,9 +282,11 @@ Produção em `https://hcare.llypedev.com.br`, no projeto **Homecare** do Dokplo
 
 O `Dockerfile` já define `API_ADDR=0.0.0.0:3001`, `STATIC_DIR=/srv/web` e `COOKIE_SECURE=true`. A única variável obrigatória no Dokploy é `DATABASE_URL`, com o valor de **Internal Connection URL** do serviço `homecare-db`. As variáveis `WHATSAPP_*` e `WPPCONNECT_*` são opcionais. As migrações rodam na inicialização.
 
+O limite de senhas erradas usa o endereço que o Traefik do Dokploy acrescenta em `X-Forwarded-For`. Se outro proxy entrar na frente, como o da Cloudflare, os visitantes passam a chegar com o endereço dele. Ajuste antes a função `visitor_address` em [attempts.rs](apps/api/src/attempts.rs).
+
 O serviço `homecare-app` está ligado ao repositório `llypeDev/hcare` no GitHub, branch `main`, com implantação automática a cada push. O build usa o `Dockerfile` da raiz.
 
-O [CI](.github/workflows/ci.yml) roda em cada pull request e em cada push na `main`: Clippy e testes da API, build do painel e inicialização da imagem com um banco vazio. O Dokploy não espera esse resultado. Leve as mudanças por pull request e exija **API**, **Painel** e **Imagem** na proteção da `main`.
+O [CI](.github/workflows/ci.yml) roda em cada pull request e em cada push na `main`: Clippy e testes da API, build do painel e inicialização da imagem com um banco vazio. O Dokploy não espera esse resultado. Por isso a `main` é protegida: só recebe mudanças por pull request, com **API**, **Painel** e **Imagem** aprovados.
 
 Antes de cadastrar dados reais, siga o guia de [backup e restauração](docs/backup.md).
 

@@ -1,3 +1,4 @@
+mod attempts;
 mod auth;
 mod alerts;
 mod geolocation;
@@ -87,7 +88,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     whatsapp::notifications::start(pool.clone());
     whatsapp::presence::start(pool.clone());
     println!("API disponível em http://{}", listener.local_addr()?);
-    axum::serve(listener, app(pool)).await?;
+    let service = app(pool).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, service).await?;
     Ok(())
 }
 
@@ -222,7 +224,8 @@ fn app(pool: PgPool) -> Router {
         .route("/webhooks/asaas", post(integration::webhook))
         .route_layer(config())
         .merge(signed_in)
-        .with_state(pool);
+        .with_state(pool)
+        .layer(Extension(attempts::Attempts::default()));
     // In production the API also serves the built panel, so one domain covers both.
     match env::var("STATIC_DIR") {
         Ok(dir) if !dir.trim().is_empty() => {

@@ -117,11 +117,11 @@ export function UsersPage({ create }: { create?: boolean }) {
           </Choice>
           <small>Este login terá acesso apenas aos plantões e ao ponto do profissional escolhido.</small>
         </label>}
-        <label><span>{editing ? 'Nova senha' : 'Senha'} {!editing && <b className="required" aria-hidden="true">*</b>}</span>
+        {!own && <label><span>{editing ? 'Nova senha' : 'Senha'} {!editing && <b className="required" aria-hidden="true">*</b>}</span>
           <input name="password" type="password" autoComplete="new-password" required={!editing} minLength={10} disabled={saving} />
-          <small>{editing?.professional_id ? 'Ao trocar ou remover o vínculo, defina uma nova senha. ' : editing ? 'Deixe em branco para manter a senha atual. ' : ''}Pelo menos 10 caracteres.</small></label>
+          <small>{editing?.professional_id ? 'Ao trocar ou remover o vínculo, defina uma nova senha. ' : editing ? 'Deixe em branco para manter a senha atual. ' : ''}Pelo menos 10 caracteres.</small></label>}
         {editing && (own
-          ? <><input type="hidden" name="active" value="on" /><small>Você não pode desativar o seu próprio usuário nem mudar o seu perfil.</small></>
+          ? <><input type="hidden" name="active" value="on" /><small>Você não pode desativar o seu próprio usuário nem mudar o seu perfil. Para trocar a sua senha, use Alterar senha no menu da sua conta.</small></>
           : <label className="recipient-permission"><input type="checkbox" name="active" defaultChecked={editing.active} disabled={saving} />
               Usuário ativo. Desmarque para bloquear o acesso.</label>)}
         {error && <Message appearance="danger" role="alert">{error}</Message>}
@@ -147,7 +147,7 @@ export function UsersPage({ create }: { create?: boolean }) {
             <td><code>{account.login}</code></td>
             <td>{roleLabels[account.role]}</td>
             <td>{!account.active ? <Lozenge>Inativo</Lozenge>
-              : account.locked ? <Lozenge appearance="warning" title="Bloqueado por senhas erradas. Libera sozinho em até 15 minutos, ou ao definir uma nova senha.">Bloqueado</Lozenge>
+              : account.locked ? <Lozenge appearance="warning" title="Muitas senhas erradas, vindas de vários endereços. Libera sozinho em até 15 minutos, ou ao definir uma nova senha.">Bloqueado</Lozenge>
               : <Lozenge appearance="success">Ativo</Lozenge>}</td>
             <td className="cell-action">{manages(account.access)
               ? <button className="subtle edit" disabled={saving} aria-label={'Editar usuário ' + account.login}

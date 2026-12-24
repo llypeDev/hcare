@@ -180,7 +180,7 @@ function PasswordDialog({ onClose }: { onClose: (changed: boolean) => void }) {
         body: JSON.stringify({ current: fields.get('current'), new: next }),
       })
       if (response.ok) onClose(true)
-      else setError(response.status === 422 ? await response.text() : 'Não foi possível alterar a senha. Tente novamente.')
+      else setError([422, 429].includes(response.status) ? await response.text() : 'Não foi possível alterar a senha. Tente novamente.')
     } catch { setError('Falha de conexão. Tente novamente.') }
     finally { setSaving(false) }
   }
