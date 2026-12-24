@@ -274,6 +274,10 @@ O `Dockerfile` já define `API_ADDR=0.0.0.0:3001`, `STATIC_DIR=/srv/web` e `COOK
 
 O serviço `homecare-app` está ligado ao repositório `llypeDev/hcare` no GitHub, branch `main`, com implantação automática a cada push. O build usa o `Dockerfile` da raiz.
 
+O [CI](.github/workflows/ci.yml) roda em cada pull request e em cada push na `main`: Clippy e testes da API, build do painel e inicialização da imagem com um banco vazio. O Dokploy não espera esse resultado. Leve as mudanças por pull request e exija **API**, **Painel** e **Imagem** na proteção da `main`.
+
+Antes de cadastrar dados reais, siga o guia de [backup e restauração](docs/backup.md).
+
 Para criar o primeiro usuário em produção, abra **Open Terminal** no serviço `homecare-app` e rode:
 
 ```sh
