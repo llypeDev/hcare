@@ -333,15 +333,6 @@ async fn login_and_profiles(pool: PgPool) {
     let after = call(&pool, "GET", catalog, &coord, None).await;
     assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
 
-    // Five wrong passwords lock the login, even for the right password.
-    for _ in 0..5 {
-        sign_in(&pool, "dp", "senha errada").await;
-    }
-    assert_eq!(
-        sign_in(&pool, "dp", "senha-de-teste-2").await.status(),
-        StatusCode::TOO_MANY_REQUESTS
-    );
-
     // The WhatsApp webhook keeps its own verification and needs no session.
     let webhook = call(&pool, "POST", "/webhooks/whatsapp", "", Some(json!({}))).await;
     assert_ne!(webhook.status(), StatusCode::UNAUTHORIZED);
@@ -350,6 +341,96 @@ async fn login_and_profiles(pool: PgPool) {
     let webhook = call(&pool, "POST", "/webhooks/wppconnect/wrong-token", "", event).await;
     assert!(webhook.status().is_client_error() || webhook.status().is_server_error());
     assert_ne!(webhook.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// Guessing is limited where it comes from: it never locks out someone else and
+/// does not tell which logins exist.
+#[sqlx::test]
+async fn login_limits(pool: PgPool) {
+    use tower::ServiceExt;
+    auth::test_user(&pool, "coord", "coordenacao", "senha-de-teste-1").await;
+    auth::test_user(&pool, "dp", "dp", "senha-de-teste-2").await;
+    let coord = session(&sign_in(&pool, "coord", "senha-de-teste-1").await);
+    let api = app(pool.clone());
+    // The proxy reaches the API from an internal address and appends the visitor's.
+    let send = |uri: &str, cookie: &str, forwarded: &str, json: Value| {
+        let mut request = axum::http::Request::post(uri)
+            .header("content-type", "application/json")
+            .header("cookie", cookie)
+            .header("x-forwarded-for", forwarded)
+            .body(axum::body::Body::from(json.to_string()))
+            .unwrap();
+        let proxy = std::net::SocketAddr::from(([10, 0, 1, 5], 40000));
+        request.extensions_mut().insert(axum::extract::ConnectInfo(proxy));
+        api.clone().oneshot(request)
+    };
+    let enter = async |from: &str, login: &str, password: &str| {
+        let credentials = json!({"login":login,"password":password});
+        let response = send("/api/auth/login", "", from, credentials).await.unwrap();
+        let status = response.status();
+        let text = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status.as_u16(), text)
+    };
+    let locked = async || {
+        let users = body(call(&pool, "GET", "/api/users", &coord, None).await).await;
+        users.as_array().unwrap().iter().find(|user| user["login"] == "dp").unwrap().clone()
+    };
+    let (attacker, home) = ("203.0.113.7", "198.51.100.4");
+
+    // The sixth attempt is refused, and an unknown login gets the very same answers.
+    let (mut known, mut unknown) = (vec![], vec![]);
+    for _ in 0..6 {
+        known.push(enter(attacker, "dp", "senha errada").await);
+        unknown.push(enter(attacker, "ninguem", "senha errada").await);
+    }
+    assert_eq!(known, unknown);
+    assert_eq!(known.iter().map(|answer| answer.0).collect::<Vec<_>>(), [401, 401, 401, 401, 401, 429]);
+    // There, the right password does not pass either, and a forged header changes nothing.
+    for from in [attacker, "198.51.100.4, 203.0.113.7"] {
+        assert_eq!(enter(from, " DP ", "senha-de-teste-2").await.0, 429);
+    }
+    // The owner of the login enters from elsewhere.
+    assert_eq!(enter(home, "dp", "senha-de-teste-2").await.0, 200);
+
+    // Parallel guesses cannot pass the limit together.
+    let mut burst = tokio::task::JoinSet::new();
+    for _ in 0..12 {
+        burst.spawn(send("/api/auth/login", "", "203.0.113.8", json!({"login":"coord","password":"senha errada"})));
+    }
+    let answers = burst.join_all().await;
+    let checked = answers.iter().filter(|answer| answer.as_ref().unwrap().status() == StatusCode::UNAUTHORIZED);
+    assert_eq!(checked.count(), 5);
+
+    // A new password frees the login at once, also where it was blocked.
+    let dp = locked().await;
+    assert_eq!(dp["locked"], false);
+    let reset = json!({"name":"DP","role":"dp","active":true,"password":"senha-de-teste-3"});
+    let reset = call(&pool, "PUT", &format!("/api/users/{}", dp["id"]), &coord, Some(reset)).await;
+    assert_eq!(reset.status(), StatusCode::OK);
+    assert_eq!(enter(attacker, "dp", "senha-de-teste-3").await.0, 200);
+
+    // Many addresses together still lock the account. The answer is the one of a wrong password.
+    let window = async |failures: i32, seconds: i32| {
+        sqlx::query("UPDATE users SET failed_logins=$1, locked_until=now()+make_interval(secs => $2) WHERE login='dp'")
+            .bind(failures).bind(seconds).execute(&pool).await.unwrap();
+    };
+    window(49, 60).await;
+    let wrong = enter("203.0.113.9", "dp", "senha errada").await;
+    assert_eq!(wrong.0, 401);
+    assert_eq!(enter(home, "dp", "senha-de-teste-3").await, wrong);
+    assert_eq!(locked().await["locked"], true);
+    // The lock ends by itself, and one more wrong password does not bring it back.
+    window(50, -1).await;
+    assert_eq!(enter(home, "dp", "senha errada").await.0, 401);
+    assert_eq!(enter(home, "dp", "senha-de-teste-3").await.0, 200);
+
+    // The current password of an open session has the same limit.
+    let mut answers = vec![];
+    for _ in 0..6 {
+        let change = json!({"current":"senha errada","new":"senha-de-teste-9"});
+        answers.push(send("/api/auth/password", &coord, home, change).await.unwrap().status().as_u16());
+    }
+    assert_eq!(answers, [422, 422, 422, 422, 422, 429]);
 }
 
 /// Coordination manages users, and every profile changes its own password.
@@ -381,12 +462,13 @@ async fn user_management(pool: PgPool) {
     let listed = body(call(&pool, "GET", "/api/users", &coord, None).await).await;
     assert_eq!(listed.as_array().unwrap().len(), 3);
 
-    // Coordination cannot lock itself out.
+    // Coordination cannot lock itself out, nor change its password without the current one.
     let me = body(call(&pool, "GET", "/api/auth/me", &coord, None).await).await;
     let own = format!("/api/users/{}", me["id"]);
     for change in [
         json!({"name":"Coord","role":"dp","active":true}),
         json!({"name":"Coord","role":"coordenacao","active":false}),
+        json!({"name":"Coord","role":"coordenacao","active":true,"password":"senha-de-teste-9"}),
     ] {
         let response = call(&pool, "PUT", &own, &coord, Some(change)).await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);

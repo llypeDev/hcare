@@ -1,6 +1,6 @@
 # Homecare — guia de continuidade para a próxima IA
 
-**CI e backup em 22/12/2026.** O [CI](.github/workflows/ci.yml) confere API, painel e imagem. A proteção da `main` precisa exigir os três, porque o Dokploy implanta a cada push sem consultar o CI. O [guia de backup](docs/backup.md) foi ensaiado com dados fictícios em PostgreSQL 17 local. O backup da produção ainda precisa ser conferido no Dokploy.
+**CI e backup em 22/12/2026.** O [CI](.github/workflows/ci.yml) confere API, painel e imagem. A `main` é protegida e exige os três em cada pull request, porque o Dokploy implanta a cada push sem consultar o CI. O [guia de backup](docs/backup.md) foi ensaiado com dados fictícios em PostgreSQL 17 local. O backup da produção ainda precisa ser conferido no Dokploy.
 
 **Central de Integrações em 14/12/2026.** O [guia da Central](docs/integracoes.md) descreve o acesso em Configurações, a proteção das credenciais e a ativação de cada serviço. As migrações 0018 e 0019 acrescentam configuração, histórico e datas de solicitações. O painel assume uma integração no primeiro salvamento. As variáveis de ambiente continuam como padrão para instalações existentes. Os testes locais usam dados fictícios e simuladores. A validação com as contas reais continua pendente.
 
@@ -138,6 +138,8 @@ Todos os endpoints abaixo usam autenticação e `editor_only` inclusive para GET
 ### Escala, acesso e ponto
 
 As rotas administrativas exigem sessão criada por `POST /api/auth/login` e guardada em cookie `HttpOnly` com `SameSite=Strict`. A coordenação altera dados administrativos, o DP consulta e o profissional tem acesso à própria conta, aos plantões vinculados e à marcação pessoal. O webhook usa verificação própria. Consulte [auth.rs](apps/api/src/auth.rs) e [auth.tsx](apps/web/src/auth.tsx).
+
+O limite de senhas erradas fica em [attempts.rs](apps/api/src/attempts.rs), na memória de cada instância. Ele conta a tentativa antes de conferir a senha, no login e em **Alterar senha**. `users.failed_logins` e `users.locked_until` guardam só o limite da conta inteira: `locked_until` marca o fim da janela aberta pela primeira senha errada. O teste `login_limits` cobre o fluxo.
 
 | Método e rota | Contrato essencial |
 | --- | --- |

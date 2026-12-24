@@ -1,3 +1,4 @@
+use crate::attempts::Visitor;
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
@@ -16,7 +17,9 @@ use std::{collections::BTreeMap, env, io::BufRead, sync::OnceLock};
 
 const COOKIE: &str = "homecare_session";
 const SESSION_HOURS: i32 = 12;
-const MAX_FAILURES: i32 = 5;
+/// Wrong passwords for one account within 15 minutes, from any address. Each address has
+/// much lower limits in `attempts`, so only many of them together reach this one.
+const MAX_FAILURES: i32 = 50;
 const MIN_PASSWORD: usize = 10;
 /// Only coordination edits administrative data.
 const EDITOR: &str = "coordenacao";
@@ -162,20 +165,27 @@ pub struct Credentials {
     password: String,
 }
 
+/// Unknown logins, wrong passwords and locked accounts get the same answers.
 pub async fn login(
     State(pool): State<PgPool>,
+    visitor: Visitor,
     Json(input): Json<Credentials>,
 ) -> Result<Response, Error> {
     let invalid = (StatusCode::UNAUTHORIZED, "Usuário ou senha inválidos.");
+    let login = input.login.trim().to_lowercase();
     let row: Option<(i32, String, String, String, bool, Option<String>)> = sqlx::query_as(
-        "SELECT id, name, role, password_hash, COALESCE(locked_until > now(), false), access::text
+        "SELECT id, name, role, password_hash,
+            COALESCE(failed_logins >= $2 AND locked_until > now(), false), access::text
          FROM users WHERE login = $1 AND active",
     )
-    .bind(input.login.trim().to_lowercase())
+    .bind(&login)
+    .bind(MAX_FAILURES)
     .fetch_optional(&pool)
     .await
     .map_err(db)?;
     let hash = row.as_ref().map(|user| user.3.clone());
+    let account = format!("{login} {}", hash.as_deref().unwrap_or_default());
+    visitor.attempt(&account)?;
     let password = input.password;
     let matches = tokio::task::spawn_blocking(move || {
         verify_password(&password, hash.as_deref().unwrap_or_else(|| dummy_hash()))
@@ -185,26 +195,23 @@ pub async fn login(
     let Some((id, name, role, hash, locked, stored)) = row else {
         return Err(invalid);
     };
-    if locked {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "Muitas tentativas. Aguarde 15 minutos e tente novamente.",
-        ));
-    }
-    if !matches {
+    if locked || !matches {
+        // `locked_until` closes the window that the first failure opens. Failures only lock
+        // the account if they reach the limit inside it.
         sqlx::query(
-            "UPDATE users SET failed_logins = failed_logins + 1,
-                locked_until = CASE WHEN failed_logins + 1 >= $2
-                    THEN now() + interval '15 minutes' ELSE locked_until END
+            "UPDATE users SET
+                failed_logins = CASE WHEN locked_until > now() THEN failed_logins + 1 ELSE 1 END,
+                locked_until = CASE WHEN locked_until > now() THEN locked_until
+                    ELSE now() + interval '15 minutes' END
              WHERE id = $1",
         )
         .bind(id)
-        .bind(MAX_FAILURES)
         .execute(&pool)
         .await
         .map_err(db)?;
         return Err(invalid);
     }
+    visitor.succeed(&account);
     let mut tx = pool.begin().await.map_err(db)?;
     sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL
                  WHERE id = $1 AND active AND role=$2 AND password_hash=$3 RETURNING id")
@@ -416,16 +423,19 @@ pub struct Account {
     name: String,
     role: String,
     active: bool,
+    #[serde(skip)]
+    failed_logins: i32,
     locked: bool,
 }
 
 const ACCOUNT: &str = "id, login, name, role, professional_id, active, access::text AS stored,
-    COALESCE(locked_until > now(), false) AS locked";
+    failed_logins, COALESCE(locked_until > now(), false) AS locked";
 
 impl Account {
     fn with_access(mut self) -> Self {
         self.access = effective_access(&self.role, self.stored.as_deref());
         self.custom = self.access != default_access(&self.role);
+        self.locked &= self.failed_logins >= MAX_FAILURES;
         self
     }
 }
@@ -508,7 +518,15 @@ pub async fn update_user(
             "Você não pode desativar o seu próprio usuário nem mudar o seu perfil.",
         ));
     }
-    let hash = match input.password.filter(|password| !password.is_empty()) {
+    let password = input.password.filter(|password| !password.is_empty());
+    // `change_password` asks for the current one and ends the other sessions.
+    if id == me.id && password.is_some() {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Para trocar a sua senha, use Alterar senha no menu da sua conta.",
+        ));
+    }
+    let hash = match password {
         Some(password) => {
             check_password(&password)?;
             Some(hashed(password).await?)
@@ -629,6 +647,7 @@ pub struct PasswordChange {
 pub async fn change_password(
     State(pool): State<PgPool>,
     Extension(me): Extension<CurrentUser>,
+    visitor: Visitor,
     headers: HeaderMap,
     Json(input): Json<PasswordChange>,
 ) -> Result<StatusCode, Error> {
@@ -644,6 +663,8 @@ pub async fn change_password(
         .fetch_one(&pool)
         .await
         .map_err(db)?;
+    let account = format!("{} {stored}", me.id);
+    visitor.attempt(&account)?;
     let current = input.current;
     let matches = tokio::task::spawn_blocking(move || verify_password(&current, &stored))
         .await
@@ -651,6 +672,7 @@ pub async fn change_password(
     if !matches {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Senha atual incorreta."));
     }
+    visitor.succeed(&account);
     let hash = hashed(input.new).await?;
     let mut tx = pool.begin().await.map_err(db)?;
     sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
